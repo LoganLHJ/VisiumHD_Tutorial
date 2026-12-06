@@ -3,30 +3,40 @@ An exploratory, reproducible Scanpy/Squidpy workflow for the public GEO dataset 
 
 This tutorial is intended for researchers getting started with Visium HD spatial transcriptomics. You can run all eight notebooks automatically or explore them interactively in JupyterLab.
 
-**Tested platforms**: macOS (Apple Silicon) and Windows, using Python 3.11 and a Conda environment. The current pipeline (with the method revisions in Section 2) has been executed end to end on macOS (Apple Silicon). Windows was verified with the earlier version of the pipeline and has not been re-tested since the revisions. Linux has not been tested.
+**Tested platforms**: macOS (Apple Silicon) and Windows, using Python 3.11 and a Conda environment. The current pipeline (with the method revisions in Section 3) has been executed end to end on macOS (Apple Silicon). Windows was verified with the earlier version of the pipeline and has not been re-tested since the revisions. Linux has not been tested.
 
 > Scope: This is an exploratory bin-level workflow, not single-cell identification. The original GitHub workflow does not perform Tangram mapping or reference-based cell-type deconvolution.
 
 
-## 1. Workflow overview
+## 1. Dataset and research question
+**Source.** HD-02 (GSM9936742) is one of four Visium HD sections (HD-01 to HD-04, GSM9936741–GSM9936744) in GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703), *Spatial transcriptomics reveals microenvironmental heterogeneity in osteoarthritic subchondral bone* (Homo sapiens; platform GPL30173; BioProject PRJNA1508755; submitted 9 August 2026). This repository analyses HD-02 only. The tissue is recorded here as human femoral head. Donor, disease status and sampling region for HD-02 are given in the GEO sample record; check them there before drawing any disease-related conclusion, because this repository does not use or verify them.
+
+**Processing by the data submitters** (read from the H5 file attributes): Space Ranger 3.1.2, Visium HD v1 chemistry, GRCh38 probe-based gene expression, library `Human_HD_82_batch2`. The 56 × 56 µm bins are a custom bin size produced by Space Ranger's `--custom-bin-size` option (barcodes are named `s_056um_<row>_<col>-1`); Space Ranger's default outputs are 2, 8 and 16 µm. The 120 × 120 bins (6.72 mm) cover the whole capture area, and every bin is flagged as under tissue. This repository did not re-bin the data and cannot reproduce the 56-µm binning without the raw Space Ranger outputs.
+
+**Why 56 µm.** The bin size was chosen by the submitters, not here. At 56 µm the bins are shallow (median 139 UMIs) and mix several cells, so the analysis targets tissue domains, not cell types.
+
+**Research question.** *In a single section of human subchondral bone, which tissue domains are reproducible at 56-µm resolution, and which transcriptional programs distinguish the mineralized-bone compartment, bone-surface regions and marrow?* With one section, answers are descriptive; replication would use HD-01, HD-03 and HD-04 from the same series.
+
+
+## 2. Workflow overview
 | Notebook | Purpose |
 | --- | --- |
 | `01_data_loading.ipynb` | Load expression data and spatial coordinates |
-| `02_quality_control.ipynb` | Inspect quality-control metrics and label bone vs marrow compartments |
+| `02_quality_control.ipynb` | Inspect quality-control metrics, label bone vs marrow compartments and check the label against the H&E image |
 | `03_normalization.ipynb` | Log-normalize, split counts into train/test halves, and compute a Pearson-residual PCA |
-| `04_clustering.ipynb` | Cluster bins on the Pearson-residual PCA |
+| `04_clustering.ipynb` | Build spatial domains: bone as one domain, marrow clustered at a reproducibility-selected resolution |
 | `05_spatial_analysis.ipynb` | Examine spatial patterns on a square-grid neighbour graph |
 | `06_marker_analysis.ipynb` | Identify candidate cluster marker genes on held-out counts |
 | `07_biological_annotation.ipynb` | Explore marker-based biological annotations |
-| `08_robustness_checks.ipynb` | Check robustness of exploratory findings |
+| `08_robustness_checks.ipynb` | Check robustness, including clustering stability across independent count splits |
 
-Run notebooks in numerical order. Later steps may depend on files produced by earlier ones.
+Run notebooks in numerical order. Later steps may depend on files produced by earlier ones. Methods shared by Steps 03, 04 and 08 are in `src/visium_methods.py`, so the reported clustering and its stability checks run the same code.
 
 
-## 2. Method revisions and why they were made
+## 3. Method revisions and why they were made
 Running a sparsity / row-scale check on HD-02 showed that the original workflow was driven by sequencing depth: the matrix is 99.1% zeros, UMI totals per bin vary with a coefficient of variation of 1.30 (median 139 UMIs), and PC1 of the log-normalized data correlated with log depth at r = 0.75.
 
-Overlaying the bins on the H&E image showed why. Bins with fewer than 50 UMIs sit on mineralized trabecular bone, which holds few cells, while marrow bins carry about ten times more RNA. Depth is strongly spatially structured (Moran's I of log depth = 0.78 on the bin grid). Low depth in this dataset is therefore mostly a tissue compartment, not only technical noise, so neither filtering low-UMI bins (which would delete bone) nor regressing out depth (which would erase biology) is appropriate.
+Overlaying the bins on the H&E image showed why. Bins with fewer than 50 UMIs sit on mineralized trabecular bone, which holds few cells, while marrow bins carry about ten times more RNA. Depth is strongly spatially structured (Moran's I of log depth = 0.78 on the bin grid). Step 02 checks this independently: a bone/marrow label made from image brightness alone (Otsu threshold) agrees with the depth-based label for 87.5% of bins (Cohen's κ = 0.75), and saves the overlay as `results/figures/02_compartment_vs_histology.png`. Low depth in this dataset is therefore mostly a tissue compartment, not only technical noise, so neither filtering low-UMI bins (which would delete bone) nor regressing out depth (which would erase biology) is appropriate.
 
 | Step | Original | Revised | Reason |
 | --- | --- | --- | --- |
@@ -35,15 +45,19 @@ Overlaying the bins on the H&E image showed why. Bins with fewer than 50 UMIs si
 | 03, 06 | Markers tested on the same counts used to build the clusters | Count splitting: each count is split into `counts_train` (clustering) and `counts_test` (marker tests) by binomial thinning, p = 0.5 | Avoid double dipping; testing on the clustering counts inflates the number of clusters that appear to have markers |
 | 06 | Markers ranked by test statistic | Ranked by log fold change; must be detected in ≥ 10% of the cluster's bins; `pct_difference` exported | Bins are spatially dependent, so p-values stay optimistic and serve only as a screening filter |
 | 05 | Generic 6-nearest-neighbour graph on pixel coordinates | 4-neighbour square-grid graph from `array_row` / `array_col` | On a square grid the 4 diagonal neighbours tie in distance, so kNN-6 picks 2 of them arbitrarily |
+| 03–04 | Leiden at resolution 0.5 on all bins (about 30 clusters) | Compartments recomputed from `counts_train` (`obs['compartment_train']`); bone kept as one domain; marrow clustered on a PCA averaged over 2 rings of grid neighbours, exact kNN graph; resolution chosen from 0.1–0.5 by agreement across three count splits (seeds 42, 7, 123) | The original clusters did not reproduce: rebuilt on independent count splits they agreed with ARI ≈ 0.26. Bone subclusters barely reproduce (ARI about 0.15), so bone is not subdivided |
+| 08 | Leiden resolution changed on one fixed graph | Domains rebuilt on three count splits; agreement reported for the pipeline, marrow bins only, no smoothing, 10 PCs, bone subclustered and Leiden seed | Measures reproducibility against sampling noise, not only parameter sensitivity |
+
+**Current result.** The resolution sweep selects 0.1, which gives six domains: bone plus five marrow domains. Across count splits these agree with ARI 0.75 over all bins and 0.57 over marrow bins only (Leiden seed alone: 0.91). Held-out markers point to bone-surface matrix and osteoclast activity (*COL1A1*, *SPARC*, *COMP*, *CTSK*), osteoblastic matrix (*BGLAP*, *COL1A1*), adipocytic marrow (*FABP4*, *PLIN1*) and plasma cells (*IGKC*, *IGHG1*). Finer partitions were not reproducible in this section.
 
 `adata.X` remains log-normalized (all counts) for plots and program scores in Step 07.
 
-`scripts/run_pipeline.py` reproduces this before/after comparison from the raw input files every time it runs (Section 6, Option A).
+`scripts/run_pipeline.py` reproduces this before/after comparison from the raw input files every time it runs (Section 7, Option A).
 
 References: Lause, Berens & Kobak (2021), *Genome Biology* 22:258 (analytic Pearson residuals); Neufeld et al. (2024), *Biostatistics* 25(1):270–287 (count splitting).
 
 
-## 3. Download the project
+## 4. Download the project
 Install [Git](https://git-scm.com/) and a Conda distribution such as [Miniforge](https://github.com/conda-forge/miniforge) if you do not already have them.
 
 **Windows users**: We recommend using **Anaconda Prompt** to set up the Conda environment and run the analysis pipeline. On macOS, use a Conda-enabled terminal.
@@ -66,7 +80,7 @@ ls
 You should see `environment.yml`, `notebooks`, and `scripts` (on Windows, use `dir` instead of `ls` if needed).
 
 
-## 4. Prepare the input data
+## 5. Prepare the input data
 This tutorial uses the following files from [GEO GSM9936742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9936742):
 
 ```text
@@ -81,7 +95,7 @@ The H5 expression matrix and parquet spatial coordinates are required. The high-
 Check whether these files are already included in your downloaded project. If any are missing, download them from the GEO record and place them in `data/` with exactly the filenames shown above. Do not rename or decompress the H5 file unless you also update the code.
 
 
-## 5. Create the Conda environment
+## 6. Create the Conda environment
 From the project root:
 
 ```bash
@@ -106,7 +120,7 @@ The environment file should specify `name: visiumHD`. `numpy`, `scipy`, `scikit-
 The pipeline runner and the notebooks can run in different environments: the runner uses the Python you call it with, while the notebooks use the Jupyter kernel named by `--kernel`. Register the kernel from the same environment you run the pipeline in.
 
 
-## 6. Run the analysis — choose one method
+## 7. Run the analysis — choose one method
 Both methods use the same eight notebooks and the same input data. You only need to choose one method, although you can use both.
 
 
@@ -120,7 +134,7 @@ conda activate visiumHD
 python scripts/run_pipeline.py --kernel visiumHD
 ```
 
-The runner executes notebooks `01` through `08` in order, then runs the before/after method comparison from Section 2. A successful run ends with:
+The runner executes notebooks `01` through `08` in order, then runs the before/after method comparison from Section 3. A successful run ends with:
 
 ```text
 PIPELINE PASS — all 8 selected notebooks executed
@@ -168,7 +182,7 @@ If you change analysis parameters, downstream notebooks may need to be rerun. So
 To stop JupyterLab, return to the terminal where it is running and press Ctrl + C.
 
 
-## 7. Where to find results
+## 8. Where to find results
 Generated files are stored under `results/`:
 
 | Directory | Contents |
@@ -183,30 +197,33 @@ Generated files are stored under `results/`:
 The `results/` directory is ignored by Git. Rerunning analyses may overwrite existing results, so make a backup if you need to preserve a particular run.
 
 
-## 8. Interpretation and limitations
+## 9. Interpretation and limitations
 - Spatial bins are not individual cells. A 56-µm bin may contain multiple cells or cell types.
-- QC filtering is intentionally not applied. Low-UMI bins largely correspond to trabecular bone, so they are labelled as a compartment (`obs['compartment']`) rather than removed. The compartment label is a data-driven proxy from UMI depth alone and should be checked against the histology.
-- Single tissue section. With one sample, results are descriptive and cannot be generalised across donors or conditions.
-- Clustering is likely over-split. At Leiden resolution 0.5 only about 11 of 30 clusters keep at least one marker when tested on held-out counts. Lower resolutions, or clustering within each compartment, are the next things to try.
-- The number of principal components (30) is not data-driven. The variance elbow is near PC 8, and agreement between clusterings built from 10, 20 and 40 PCs is moderate (ARI about 0.5–0.6).
-- About 1% of bins (`obs['no_residual_pca']`) have no counts in the selected genes after count splitting. Their Pearson residuals are undefined, so they get a zero PCA row and may be grouped together by Leiden; such a group is an artefact of this flag, not a biological cluster.
+- QC filtering is intentionally not applied. Low-UMI bins largely correspond to trabecular bone, so they are labelled as a compartment rather than removed. The label comes from UMI depth; it agrees with an image-only label at κ = 0.75, which is substantial but not perfect agreement, so a minority of bins are likely mislabelled.
+- "Marrow" here means the high-RNA compartment. It includes bone-surface regions (osteoblast- and osteoclast-rich) as well as marrow proper.
+- Single tissue section. With one sample, results are descriptive and cannot be generalised across donors or conditions. The other three sections in GSE342703 are the natural replication set.
+- Only coarse domains are reproducible. Marrow domains agree across count splits with ARI 0.57 at the selected resolution, and four of the six domains have at least one marker on held-out counts. Treat domain boundaries as approximate.
+- Split-half agreement is a conservative estimate: each split has half the counts, so full-data domains are expected to be somewhat more stable than reported.
+- The resolution is chosen from four candidates by maximum agreement, which slightly favours the chosen value; with three splits the agreement estimates are themselves noisy.
+- The number of principal components (30) is a default, not data-driven. The variance elbow is near PC 8; using 10 PCs gives similar agreement (Step 08).
+- About 1% of bins (`obs['no_residual_pca']`) have no counts in the selected genes after count splitting. Their Pearson residuals are undefined, so they get a zero PCA row before spatial smoothing, which then fills them from their neighbours.
 - Count splitting assumes Poisson-like counts. With overdispersed counts the two halves are not fully independent, so held-out marker tests reduce but do not remove double dipping.
 - Spatial dependence affects statistical interpretation. Nearby bins are not independent, so marker p-values remain optimistic even on held-out counts. Interpret effect sizes, not p-values.
-- Histology-image registration has not been formally validated. The bin coordinates line up with the supplied H&E image at a scale of 1 by eye, but the notebooks still plot coordinates without an image overlay.
+- Histology-image registration has not been formally validated. The bin coordinates fall inside the supplied H&E image at a scale of 1, and the image-based and depth-based compartment labels agree (κ = 0.75), which supports the alignment, but no registration transform is checked.
 - Most clusters remain biologically unresolved. Marker-based labels are exploratory hypotheses, not validated cell identities.
 - No Tangram or reference-based mapping is included. This repository intentionally retains the original eight-notebook Scanpy/Squidpy workflow.
 
 This tutorial is intended for education and exploratory analysis, not clinical or diagnostic use.
 
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 `cd: no such file or directory` — Check where you cloned or extracted the repository. Use the actual folder name and path; do not assume it is located on your Desktop.
 
 `conda: command not found` — Install a Conda distribution and reopen a Conda-enabled terminal.
 
 `No such file or directory` for a GEO input file — Check that all required files are present under `data/` and that filenames match exactly.
 
-Jupyter kernel `visiumHD` is missing — Activate the environment and rerun the `ipykernel install` command in Section 5.
+Jupyter kernel `visiumHD` is missing — Activate the environment and rerun the `ipykernel install` command in Section 6.
 
 `Papermill is not installed in this Python environment` — The active environment is not the one built from `environment.yml`. Run `conda env update -n <your-env-name> -f environment.yml` in it, or activate `visiumHD`.
 
