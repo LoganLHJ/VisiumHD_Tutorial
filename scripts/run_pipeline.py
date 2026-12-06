@@ -32,10 +32,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print planned steps without executing")
     parser.add_argument("--project-root", type=Path, default=None, help="Project directory (default: parent of scripts/)")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--diagnostics", action="store_true",
-                       help="After the notebooks pass, run the before/after method diagnostics")
+    group.add_argument("--no-diagnostics", action="store_true",
+                       help="Skip the before/after method diagnostics that run after the notebooks by default")
     group.add_argument("--diagnostics-only", action="store_true",
                        help="Run only the before/after method diagnostics (no notebooks)")
+    # Kept so older commands still work; diagnostics now run by default.
+    parser.add_argument("--diagnostics", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args()
 
 
@@ -305,7 +307,8 @@ def main() -> int:
         print(f"Steps: {args.from_step}–{args.to_step}")
         for step, name in selected:
             print(f"  {step:02d}: {name}")
-    if args.diagnostics or args.diagnostics_only:
+    run_diag = args.diagnostics_only or not args.no_diagnostics
+    if run_diag:
         print("Diagnostics: before/after method comparison -> results/diagnostics/diagnostics.json")
     if args.dry_run:
         print("DRY RUN — no notebooks executed or files written")
@@ -318,7 +321,7 @@ def main() -> int:
         code = run_notebooks(root, selected, args.kernel, run_id, logger, log_path)
         if code != 0:
             return code
-    if args.diagnostics or args.diagnostics_only:
+    if run_diag:
         try:
             code = run_diagnostics(root, logger)
         except Exception:

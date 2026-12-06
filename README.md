@@ -38,7 +38,7 @@ Overlaying the bins on the H&E image showed why. Bins with fewer than 50 UMIs si
 
 `adata.X` remains log-normalized (all counts) for plots and program scores in Step 07.
 
-`scripts/run_pipeline.py --diagnostics` reproduces the before/after comparison from the raw input files (Section 6, Option A).
+`scripts/run_pipeline.py` reproduces this before/after comparison from the raw input files every time it runs (Section 6, Option A).
 
 References: Lause, Berens & Kobak (2021), *Genome Biology* 22:258 (analytic Pearson residuals); Neufeld et al. (2024), *Biostatistics* 25(1):270–287 (count splitting).
 
@@ -120,22 +120,21 @@ conda activate visiumHD
 python scripts/run_pipeline.py --kernel visiumHD
 ```
 
-The runner executes notebooks `01` through `08` in order. A successful run ends with:
+The runner executes notebooks `01` through `08` in order, then runs the before/after method comparison from Section 2. A successful run ends with:
 
 ```text
 PIPELINE PASS — all 8 selected notebooks executed
+DIAGNOSTICS PASS — results/diagnostics/diagnostics.json
 ```
 
-Review the execution log in `results/logs/` if a notebook fails. Correct the reported error before rerunning the pipeline.
+Review the execution log in `results/logs/` if a notebook fails. Correct the reported error before rerunning the pipeline. The diagnostics run only after all selected notebooks pass.
 
-To also reproduce the before/after method comparison from Section 2, add `--diagnostics`. To run only the comparison (about one minute, no notebooks), use `--diagnostics-only`:
+The diagnostics read the raw files in `data/` directly, do not depend on notebook outputs, and write `results/diagnostics/diagnostics.json`. They add well under a minute on the tested Mac. Optional flags:
 
 ```bash
-python scripts/run_pipeline.py --kernel visiumHD --diagnostics
-python scripts/run_pipeline.py --diagnostics-only
+python scripts/run_pipeline.py --kernel visiumHD --no-diagnostics   # notebooks only
+python scripts/run_pipeline.py --diagnostics-only                    # comparison only, no notebooks
 ```
-
-The diagnostics read the raw files in `data/` directly, do not depend on notebook outputs, and write `results/diagnostics/diagnostics.json`. A successful run ends with `DIAGNOSTICS PASS`.
 
 
 ### Option B — Explore and execute notebooks in JupyterLab
@@ -179,7 +178,7 @@ Generated files are stored under `results/`:
 | `results/tables/` | QC summaries, marker tables, and other tabular outputs |
 | `results/executed_notebooks/` | Notebooks saved with outputs from automated execution |
 | `results/logs/` | Pipeline execution logs |
-| `results/diagnostics/` | Before/after method comparison (`--diagnostics`) |
+| `results/diagnostics/` | Before/after method comparison (written on every run unless `--no-diagnostics`) |
 
 The `results/` directory is ignored by Git. Rerunning analyses may overwrite existing results, so make a backup if you need to preserve a particular run.
 
