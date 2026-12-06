@@ -15,11 +15,16 @@ dependencies:
       - setuptools==80.9.0
       - papermill==2.7.0
       - ipykernel==7.4.0
+      - ipywidgets
       - pyarrow
       - matplotlib
       - seaborn
       - pandas
-      - numpy
-      - scipy
-      - scikit-learn
+      # Pinned: newer scikit-learn / pynndescent return sparse arrays that
+      # scanpy 1.11.5 cannot read in sc.pp.neighbors ('csr_array' has no 'getnnz').
+      - numpy==2.2.6
+      - scipy==1.14.1
+      - scikit-learn==1.6.1
+      - pynndescent==0.5.13
+      - umap-learn==0.5.12
       - leidenalg
