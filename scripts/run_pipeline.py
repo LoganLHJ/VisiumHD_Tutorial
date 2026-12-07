@@ -20,14 +20,15 @@ NOTEBOOKS = (
     "06_marker_analysis.ipynb",
     "07_biological_annotation.ipynb",
     "08_robustness_checks.ipynb",
+    "09_replication.ipynb",
 )
 PREFIX = "GSM9936742_HD-02"
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--from-step", type=int, default=1, choices=range(1, 9), metavar="1-8")
-    parser.add_argument("--to-step", type=int, default=8, choices=range(1, 9), metavar="1-8")
+    parser.add_argument("--from-step", type=int, default=1, choices=range(1, 10), metavar="1-9")
+    parser.add_argument("--to-step", type=int, default=9, choices=range(1, 10), metavar="1-9")
     parser.add_argument("--kernel", default=None, help="Jupyter kernel name (default: notebook metadata / Papermill default)")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print planned steps without executing")
     parser.add_argument("--project-root", type=Path, default=None, help="Project directory (default: parent of scripts/)")
@@ -73,7 +74,7 @@ def run_notebooks(root: Path, selected, kernel, run_id: str, logger, log_path: P
         for step, name in selected:
             source = notebook_dir / name
             target = output_dir / f"{Path(name).stem}_executed_{run_id}.ipynb"
-            logger.info("START %02d/08 %s", step, name)
+            logger.info("START %02d/09 %s", step, name)
             logger.info("Executed notebook: %s", target.relative_to(root))
             try:
                 kwargs = {
@@ -91,7 +92,7 @@ def run_notebooks(root: Path, selected, kernel, run_id: str, logger, log_path: P
                 logger.error("%s", traceback.format_exc())
                 logger.error("Stopping pipeline; inspect %s and %s", target, log_path)
                 return 1
-            logger.info("PASS %02d/08 %s", step, name)
+            logger.info("PASS %02d/09 %s", step, name)
         logger.info("PIPELINE PASS — all %d selected notebooks executed", len(selected))
         return 0
     finally:

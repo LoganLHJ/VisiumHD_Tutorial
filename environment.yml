@@ -19,6 +19,7 @@ dependencies:
       - pyarrow
       - matplotlib
       - seaborn
+      - scikit-image
       - pandas
       # Pinned: newer scikit-learn / pynndescent return sparse arrays that
       # scanpy 1.11.5 cannot read in sc.pp.neighbors ('csr_array' has no 'getnnz').
