@@ -29,3 +29,6 @@ dependencies:
       - pynndescent==0.5.13
       - umap-learn==0.5.12
       - leidenalg
+      # Notebook sources (notebooks/source/*.py) and tests
+      - jupytext==1.16.7
+      - pytest==8.3.4

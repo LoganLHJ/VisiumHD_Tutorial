@@ -1,0 +1,4 @@
+# Notebooks are paired with plain-text sources in notebooks/source/ (py:percent).
+# Edit either side, then run:  jupytext --sync notebooks/*.ipynb
+# CI fails if a pair is out of sync.
+formats = "notebooks///ipynb,notebooks/source///py:percent"

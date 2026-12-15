@@ -25,16 +25,53 @@ from sklearn.mixture import GaussianMixture
 
 
 # 1. Count splitting
-def split_counts(counts, seed: int = 42, p: float = 0.5):
-    """Count splitting by binomial thinning: counts = train + test.
+def estimate_nb_size(counts, min_size: float = 0.01, max_size: float = 1e4) -> np.ndarray:
+    """Per-gene negative-binomial size r (variance = mu + mu^2 / r), method of moments.
 
-    Each count is split independently, so for Poisson counts the two halves are
-    independent. Groups are built on `train`; markers are tested on `test`.
+    Expected counts are mu_ij = n_i * p_j (bin depth times gene share), so the
+    estimate allows for depth. Genes with no excess variance get `max_size`
+    (close to Poisson).
+    """
+    counts = sparse.csr_matrix(counts, dtype=np.float64)
+    n_i = np.asarray(counts.sum(axis=1)).ravel()
+    total = n_i.sum()
+    p_j = np.asarray(counts.sum(axis=0)).ravel() / total
+    sum_x2 = np.asarray(counts.multiply(counts).sum(axis=0)).ravel()
+    sum_xn = np.asarray(counts.T @ n_i).ravel()
+    sum_mu = p_j * total
+    sum_mu2 = p_j ** 2 * (n_i ** 2).sum()
+    excess = sum_x2 - 2 * p_j * sum_xn + sum_mu2 - sum_mu
+    with np.errstate(divide="ignore", invalid="ignore"):
+        phi = excess / sum_mu2
+    size = np.where(phi > 0, 1.0 / phi, max_size)
+    return np.clip(np.nan_to_num(size, nan=max_size, posinf=max_size), min_size, max_size)
+
+
+def split_counts(counts, seed: int = 42, p: float = 0.5, method: str = "poisson", nb_size=None):
+    """Split counts into train + test halves that add up to the counts.
+
+    method="poisson": binomial thinning (Neufeld et al. 2024). Each count goes to
+        train with probability p. The halves are independent for Poisson counts.
+    method="nb": negative-binomial data thinning (Neufeld, Dharamshi, Gao & Witten,
+        JMLR 2024). For a count x of gene j with NB size r_j, the train share is
+        Binomial(x, q) with q ~ Beta(p * r_j, (1 - p) * r_j). The halves are
+        independent NB(p r_j) and NB((1-p) r_j) for overdispersed counts, which
+        binomial thinning does not give. `nb_size` defaults to `estimate_nb_size`.
+    Groups are built on `train`; markers are tested on `test`.
     """
     counts = sparse.csr_matrix(counts)
     rng = np.random.default_rng(seed)
+    x = np.rint(counts.data).astype(np.int64)
+    if method == "poisson":
+        share = np.full(x.shape, p)
+    elif method == "nb":
+        size = estimate_nb_size(counts) if nb_size is None else np.asarray(nb_size, dtype=float)
+        r = size[counts.indices]
+        share = rng.beta(p * r, (1 - p) * r)
+    else:
+        raise ValueError(f"Unknown split method {method!r}")
     train = counts.copy()
-    train.data = rng.binomial(np.rint(counts.data).astype(np.int64), p).astype(counts.dtype)
+    train.data = rng.binomial(x, share).astype(counts.dtype)
     test = counts.copy()
     test.data = (counts.data - train.data).astype(counts.dtype)
     train.eliminate_zeros()
@@ -247,11 +284,60 @@ def compartment_domains(emb, bone, n_pcs: int = 30, resolution: float = 0.2,
 
 
 def embed_split(counts, split_seed: int, n_top_genes: int = 2000, theta: float = 100,
-                n_comps: int = 50, pca_seed: int = 42):
+                n_comps: int = 50, pca_seed: int = 42, method: str = "poisson"):
     """Pearson-residual PCA of the training half of one count split. Returns (pcs, usable)."""
-    train, _ = split_counts(counts, seed=split_seed)
+    train, _ = split_counts(counts, seed=split_seed, method=method)
     pcs, usable, *_ = pearson_pca(train, n_top_genes=n_top_genes, n_comps=n_comps, theta=theta, seed=pca_seed)
     return pcs, usable
+
+
+def banksy_features(pcs, adjacency, lam: float = 0.8, rings: int = 2) -> np.ndarray:
+    """BANKSY-style features (Singhal et al., Nat Genet 2024), simplified.
+
+    Each bin's own PCs are concatenated with the mean PCs of its neighbourhood
+    (grid neighbours within `rings` steps), weighted sqrt(1 - lam) and sqrt(lam).
+    lam = 0.8 is BANKSY's setting for domains. The azimuthal-gradient features
+    of the full method are left out. Unlike the pipeline's smoothing, a bin keeps
+    its own profile as a separate block of features.
+    """
+    a = adjacency.copy()
+    reach = a.copy()
+    for _ in range(rings - 1):
+        reach = reach + reach @ a
+    reach = (reach > 0).astype(float)
+    reach.setdiag(0)
+    reach.eliminate_zeros()
+    deg = np.asarray(reach.sum(axis=1)).ravel()
+    neigh = sparse.diags(1.0 / np.maximum(deg, 1)) @ reach @ np.asarray(pcs, dtype=np.float64)
+    return np.hstack([np.sqrt(1 - lam) * np.asarray(pcs, dtype=np.float64), np.sqrt(lam) * neigh]).astype(np.float32)
+
+
+def consensus_labels(label_sets, k: int):
+    """Consensus clustering (Monti et al. 2003): average-linkage on 1 - co-assignment.
+
+    `label_sets` are labelings of the same bins (e.g. count splits x Leiden seeds).
+    Returns (labels named by size, per-bin certainty = mean co-assignment with the
+    bin's own consensus cluster).
+    """
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import squareform
+
+    sets = [pd.factorize(np.asarray(l))[0] for l in label_sets]
+    n = len(sets[0])
+    co = np.zeros((n, n), dtype=np.float32)
+    for l in sets:
+        onehot = sparse.csr_matrix((np.ones(n, dtype=np.float32), (np.arange(n), l)))
+        co += (onehot @ onehot.T).toarray()
+    co /= len(sets)
+    dist = 1.0 - co
+    np.fill_diagonal(dist, 0.0)
+    z = linkage(squareform(dist, checks=False), method="average")
+    raw = fcluster(z, t=k, criterion="maxclust")
+    order = pd.Series(raw).value_counts().index
+    rename = {old: i for i, old in enumerate(order)}
+    lab = np.array([rename[r] for r in raw])
+    certainty = np.array([co[i, lab == lab[i]].mean() for i in range(n)])
+    return lab, certainty
 
 
 # 5. Stability
@@ -328,8 +414,25 @@ def spatial_blocks(array_row, array_col, block: int = 8) -> np.ndarray:
     return r * (c.max() + 1) + c
 
 
+def contrast_reference(labels, domain, bone: str = "bone") -> np.ndarray:
+    """Bins a domain is compared with (the "rest" of a domain-vs-rest test).
+
+    - bone is compared with all marrow bins;
+    - a marrow domain is compared with the *other marrow* bins only.
+
+    Comparing a marrow domain with everything else would mix in bone, and any
+    marrow program is higher in marrow than in mineralised bone: a program would
+    look specific to the domain when it only marks "marrow, not bone".
+    """
+    labels = np.asarray(labels).astype(str)
+    if str(domain) == bone:
+        return labels != bone
+    return (labels != bone) & (labels != str(domain))
+
+
 def paired_block_pseudobulk(counts, labels, blocks, group, min_bins: int = 3, min_blocks: int = 8,
-                            min_total_count: int = 30, gene_names=None, totals=None) -> pd.DataFrame:
+                            min_total_count: int = 30, gene_names=None, totals=None,
+                            reference=None) -> pd.DataFrame:
     """Domain-vs-rest test on pseudobulk counts, paired within spatial blocks.
 
     For every block that holds at least `min_bins` bins of the domain and of the
@@ -359,6 +462,8 @@ def paired_block_pseudobulk(counts, labels, blocks, group, min_bins: int = 3, mi
     BH adjustment is over tested genes. Effect size: log2 ratio of pooled CPMs.
     `totals` (per-bin totals over all genes) sets library sizes when `counts`
     holds only some columns, e.g. program meta-genes.
+    `reference` (boolean per bin) restricts the "rest" to those bins, e.g. from
+    `contrast_reference`; bins in neither side are ignored. Default: all other bins.
     Returns an empty frame with the reason in `attrs` when the domain has fewer
     than `min_blocks` usable blocks.
     """
@@ -366,10 +471,11 @@ def paired_block_pseudobulk(counts, labels, blocks, group, min_bins: int = 3, mi
     labels = np.asarray(labels).astype(str)
     blocks = np.asarray(blocks)
     in_g = labels == str(group)
+    in_r = ~in_g if reference is None else (~in_g & np.asarray(reference, dtype=bool))
     keep_blocks = []
     for b in np.unique(blocks):
         m = blocks == b
-        if (m & in_g).sum() >= min_bins and (m & ~in_g).sum() >= min_bins:
+        if (m & in_g).sum() >= min_bins and (m & in_r).sum() >= min_bins:
             keep_blocks.append(b)
     if len(keep_blocks) < min_blocks:
         out = pd.DataFrame()
@@ -388,7 +494,7 @@ def paired_block_pseudobulk(counts, labels, blocks, group, min_bins: int = 3, mi
             libs.append(tot[idx].sum())
         return np.vstack(rows).astype(np.float64), np.asarray(libs, dtype=np.float64)
 
-    (yg, lg), (yr, lr) = block_sums(in_g), block_sums(~in_g)
+    (yg, lg), (yr, lr) = block_sums(in_g), block_sums(in_r)
     n = yg + yr
     tested = n.sum(axis=0) >= min_total_count
     yg_t, n_t = yg[:, tested], n[:, tested]
