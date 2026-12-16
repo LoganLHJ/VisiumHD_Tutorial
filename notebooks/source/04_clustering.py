@@ -14,14 +14,14 @@
 
 # %% [markdown]
 # # 04 · Compartment-aware spatial domains
-
-# **Goal**: Build spatial domains and keep only those that reproduce. Bone (from the H&E image) is one domain; marrow bins are clustered on a spatially smoothed Pearson-residual PCA of the training counts
-
+#
+# **Goal**: Build spatial domains and keep only those that reproduce. Bone (from the H&E image) is one domain; marrow bins are clustered on a spatially smoothed Pearson-residual PCA of the training counts.
+#
 # **Input**: results/adata/03_normalized.h5ad
-
+#
 # **Output**: results/adata/04_clustered.h5ad, results/adata/04_split_embeddings.npz, tables `04_resolution_selection.csv`, `04_domain_stability.csv`, `04_domain_stability_all_resolutions.csv` (per-domain stability at every candidate resolution, for comparison), `04_depth_diagnostics.csv`, figures
-
-# **Logic in one line**: a domain is reported only if it reappears (median Jaccard ≥ 0.5) when the whole procedure is repeated on independent count splits; the Leiden resolution is the one that puts the most marrow bins into such domains
+#
+# **Logic in one line**: a domain is reported only if it reappears (median Jaccard ≥ 0.5) when the whole procedure is repeated on independent count splits; the Leiden resolution is the one that puts the most marrow bins into such domains.
 
 # %% [markdown]
 # ## 1 · Imports, dependency check and project paths
@@ -37,6 +37,7 @@ from scipy import sparse
 import matplotlib.pyplot as plt
 
 for package in ("igraph", "leidenalg", "umap-learn"):
+
     try:
         print(f"{package}: {version(package)}")
 
@@ -53,6 +54,7 @@ def setup_clustering_paths():
     cwd = Path.cwd().resolve()
     ROOT = next((p for p in (cwd, *cwd.parents)
                  if (p / "data").is_dir() and (p / "results").is_dir()), None)
+    
     if ROOT is None:
         raise FileNotFoundError("Run this notebook from visium_hd_tutorial or its notebooks/ folder")
     
@@ -62,6 +64,7 @@ def setup_clustering_paths():
     TABLES = ROOT / "results/tables"
     FIGURES.mkdir(parents=True, exist_ok=True)
     TABLES.mkdir(parents=True, exist_ok=True)
+
     if not INPUT.is_file():
         raise FileNotFoundError(f"Missing previous pipeline output: {INPUT}")
 
@@ -74,12 +77,12 @@ print("Project root:", ROOT)
 
 # %% [markdown]
 # ## 2 · Load normalized AnnData and validate inputs
-
-# Load the normalized AnnData file from Step 3 and verify that the gene expression data, original raw counts, spatial coordinates, and highly variable genes (HVGs) are correctly preserved for clustering
+#
+# Load the normalized AnnData file from Step 3 and verify that the gene expression data, original raw counts, spatial coordinates, and highly variable genes (HVGs) are correctly preserved for clustering.
 
 # %%
 def load_and_validate_normalized(input_path):
-
+    
     adata = sc.read_h5ad(input_path)
     assert adata.n_obs > 2 and adata.n_vars > 2
     assert adata.obs_names.is_unique and adata.var_names.is_unique
@@ -105,8 +108,8 @@ adata, n_hvg = load_and_validate_normalized(INPUT)
 
 # %% [markdown]
 # ## 3 · PCA from Pearson residuals
-
-# Use the Pearson-residual PCA computed in Step 03 (`obsm['X_pca_pr']`) instead of running PCA on log-normalized data, so that PC1 no longer tracks sequencing depth
+#
+# Use the Pearson-residual PCA computed in Step 03 (`obsm['X_pca_pr']`) instead of running PCA on log-normalized data, so that PC1 no longer tracks sequencing depth.
 
 # %%
 def use_pearson_pca(adata, figures, n_pcs=30):
@@ -123,6 +126,7 @@ def use_pearson_pca(adata, figures, n_pcs=30):
     ax.axvline(N_PCS, color="gray", linestyle="--", label=f"used: {N_PCS}")
     ax.set(xlabel="Principal component", ylabel="Explained variance ratio",
            title="PCA variance explained (Pearson residuals)")
+    
     ax.legend()
     fig.tight_layout()
     fig.savefig(figures / "04_pca_variance.png", dpi=180)
@@ -138,13 +142,13 @@ N_PCS = use_pearson_pca(adata, FIGURES, n_pcs=30)
 
 # %% [markdown]
 # ## 4 · Domains, ten count splits and per-domain stability
-
-# 1. **Bone is one domain**, taken from the image (Step 02), so it is the same in every split and is not clustered
-# 2. **Compartment-aware smoothing.** Each marrow bin's PCA coordinates are averaged with its 4 grid neighbours, twice (2 rings), **using only neighbours in the same compartment**. This reduces the sampling noise of shallow bins without mixing bone signal into marrow bins at a trabecular edge
-# 3. **Ten independent count splits** (seeds below; seed 42 is the split Step 03 stored, so its labels are the pipeline's labels). For every split and resolution the whole procedure is rerun: Pearson residuals → PCA → smoothing → Leiden on an exact kNN graph. Marrow domains are named by size (`marrow_0` is the largest)
-# 4. **Per-domain stability.** For each domain of a reference split, the best Jaccard overlap with any domain of each other split is taken (Hennig 2007). Its median over the other nine splits classifies the domain: < 0.5 *unstable*, 0.5–0.75 *pattern, uncertain boundary*, ≥ 0.75 *stable*
-# 5. **Resolution choice.** For each resolution, each split is used once as the reference and the share of marrow bins that fall in domains with median Jaccard ≥ 0.5 is averaged over references ("reproducible fraction"). The resolution with the highest reproducible fraction is used; ties go to the higher mean pairwise ARI. Mean ARI on marrow bins is reported alongside
-# 6. **Unstable domains are not interpreted.** In the pipeline labels (`obs['leiden']`) their bins are merged into `marrow_unstable`; the raw labels stay in `obs['domain_raw']`
+#
+# 1. **Bone is one domain**, taken from the image (Step 02), so it is the same in every split and is not clustered.
+# 2. **Compartment-aware smoothing.** Each marrow bin's PCA coordinates are averaged with its 4 grid neighbours, twice (2 rings), **using only neighbours in the same compartment**. This reduces the sampling noise of shallow bins without mixing bone signal into marrow bins at a trabecular edge.
+# 3. **Ten independent count splits** (seeds below; seed 42 is the split Step 03 stored, so its labels are the pipeline's labels). For every split and resolution the whole procedure is rerun: Pearson residuals → PCA → smoothing → Leiden on an exact kNN graph. Marrow domains are named by size (`marrow_0` is the largest).
+# 4. **Per-domain stability.** For each domain of a reference split, the best Jaccard overlap with any domain of each other split is taken (Hennig 2007). Its median over the other nine splits classifies the domain: < 0.5 *unstable*, 0.5–0.75 *pattern, uncertain boundary*, ≥ 0.75 *stable*.
+# 5. **Resolution choice.** For each resolution, each split is used once as the reference and the share of marrow bins that fall in domains with median Jaccard ≥ 0.5 is averaged over references ("reproducible fraction"). The resolution with the highest reproducible fraction is used; ties go to the higher mean pairwise ARI. Mean ARI on marrow bins is reported alongside.
+# 6. **Unstable domains are not interpreted.** In the pipeline labels (`obs['leiden']`) their bins are merged into `marrow_unstable`; the raw labels stay in `obs['domain_raw']`.
 
 # %%
 sys.path.insert(0, str(ROOT / "src"))
@@ -177,6 +181,7 @@ def stability_at_resolution(smoothed, bone, resolution, n_pcs, seed):
     ari = pairwise_ari([l[marrow] for l in labs.values()])
     fractions, table42 = [], None
     for ref in SPLIT_SEEDS:
+
         J = pd.concat([domain_jaccard(labs[ref][marrow], labs[s][marrow]) for s in SPLIT_SEEDS if s != ref], axis=1)
         med = J.median(axis=1)
         sizes = pd.Series(labs[ref][marrow]).value_counts()
@@ -199,6 +204,7 @@ def build_domains(adata, n_pcs, seed=42):
 
     selection, results, per_res = [], {}, []
     for res in RESOLUTIONS:
+
         labs, ari, fractions, table42 = stability_at_resolution(smoothed, bone, res, n_pcs, seed)
         results[res] = (labs, table42)
         per_res.append(table42.assign(resolution=res, stability=[stability_class(v) for v in table42["median_jaccard"]]))
@@ -208,6 +214,7 @@ def build_domains(adata, n_pcs, seed=42):
                           "reproducible_fraction_sd": round(float(fractions.std()), 3),
                           "ARI_marrow_mean": round(float(ari.mean()), 3),
                           "ARI_marrow_sd": round(float(ari.std()), 3)})
+        
         print(f"  resolution {res}: reproducible fraction {fractions.mean():.3f}, marrow ARI {ari.mean():.3f}")
 
     selection = pd.DataFrame(selection)
@@ -253,16 +260,15 @@ print("\nPipeline domains:", adata.obs["leiden"].value_counts().to_dict())
 
 # %% [markdown]
 # ## 5 · Depth diagnostics
-
+#
 # PC1 alone is a weak test of depth: depth can load on several components, and smoothing averages neighbours whose depth is itself spatially structured. Three numbers are reported:
-
-# - **R² of log depth on PCs 1–30**, before and after smoothing, over all bins and over marrow bins. Smoothing usually *raises* R² because it removes sampling noise from the PCs; a high R² alone does not show that domains are depth artefacts, since marrow cellularity (fatty vs haematopoietic) genuinely changes RNA content
-# - **η² of log depth by domain within marrow**: how much of the depth variation the domains capture
-# - **Depth-residualised sensitivity (the decisive check)**: the linear effect of log depth is removed from every smoothed PC within marrow, the clustering is rerun on split 42 at the same resolution, and each pipeline domain's best Jaccard with the new labels is recorded. For comparison, the same Jaccard between independent count splits (Section 4) is the noise level. A domain whose depth-residualised Jaccard is < 0.5 is flagged `depth_sensitive`: its boundary depends on the depth axis and is interpreted with that caveat
+#
+# - **R² of log depth on PCs 1–30**, before and after smoothing, over all bins and over marrow bins. Smoothing usually *raises* R² because it removes sampling noise from the PCs; a high R² alone does not show that domains are depth artefacts, since marrow cellularity (fatty vs haematopoietic) genuinely changes RNA content.
+# - **η² of log depth by domain within marrow**: how much of the depth variation the domains capture.
+# - **Depth-residualised sensitivity (the decisive check)**: the linear effect of log depth is removed from every smoothed PC within marrow, the clustering is rerun on split 42 at the same resolution, and each pipeline domain's best Jaccard with the new labels is recorded. For comparison, the same Jaccard between independent count splits (Section 4) is the noise level. A domain whose depth-residualised Jaccard is < 0.5 is flagged `depth_sensitive`: its boundary depends on the depth axis and is interpreted with that caveat.
 
 # %%
 from visium_methods import depth_r2, residualize, variance_explained_by_groups
-
 
 def depth_diagnostics(adata, smoothed, bone, n_pcs, resolution, seed=42):
 
@@ -288,8 +294,9 @@ def depth_diagnostics(adata, smoothed, bone, n_pcs, resolution, seed=42):
     stab["median_umi"] = pd.Series(adata.obs["total_counts"].to_numpy()).groupby(raw_labels).median().reindex(stab.index).to_numpy()
     diag = pd.DataFrame(rows)
     diag["value"] = diag["value"].round(3)
-
+    
     return diag, stab
+
 
 depth_table, stability_table = depth_diagnostics(adata, smoothed_by_split, bone, N_PCS, LEIDEN_RESOLUTION)
 depth_table.to_csv(TABLES / "04_depth_diagnostics.csv", index=False)
@@ -301,16 +308,17 @@ print()
 print(stability_table[["n_bins", "median_jaccard", "stability", "jaccard_depth_residualised",
                        "depth_sensitive", "median_umi"]].round(2).to_string())
 
+
 # %% [markdown]
 # ## 6 · UMAP and spatial domain plots
-
+#
 # UMAP is computed on the smoothed embedding for display only. `marrow_unstable` is drawn in grey.
-
+#
 # **Note**: Spatial plots use coordinates only; the image overlay is in Step 02.
 
 # %%
 def plot_umap_and_spatial_clusters(adata, figures, seed=42):
-
+    
     sc.pp.neighbors(adata, n_neighbors=N_NEIGHBORS, use_rep="X_pca_smoothed", random_state=seed, transformer="sklearn")
     sc.tl.umap(adata, random_state=seed)
     categories = list(adata.obs["leiden"].cat.categories)
@@ -341,7 +349,7 @@ plot_umap_and_spatial_clusters(adata, FIGURES)
 
 # %%
 def export_cluster_summary(adata, tables, n_hvg, n_pcs, leiden_resolution, seed):
-
+    
     summary = adata.obs["leiden"].value_counts().rename_axis("leiden").reset_index(name="n_bins")
     summary["fraction"] = summary["n_bins"] / adata.n_obs
     summary.to_csv(tables / "04_cluster_sizes.csv", index=False)
@@ -360,21 +368,20 @@ def export_cluster_summary(adata, tables, n_hvg, n_pcs, leiden_resolution, seed)
         "random_seed": int(seed),
         "qc_filters_applied": False,
     }
-
     print(summary.to_string(index=False))
-    
+
     return summary
 
 summary = export_cluster_summary(adata, TABLES, n_hvg, N_PCS, LEIDEN_RESOLUTION, SEED)
 
 # %% [markdown]
 # ## 8 · Save and verify clustered AnnData
-
-# Save the clustering results as an AnnData file, then reload it to verify that PCA, UMAP, Leiden clusters, spatial coordinates, and original raw counts are correctly preserved for downstream analysis
+#
+# Save the clustering results as an AnnData file, then reload it to verify that PCA, UMAP, Leiden clusters, spatial coordinates, and original raw counts are correctly preserved for downstream analysis.
 
 # %%
 def save_and_verify_clusters(adata, output, root):
-
+    
     output.parent.mkdir(parents=True, exist_ok=True)
     adata.write_h5ad(output)
     check = sc.read_h5ad(output)
@@ -402,7 +409,7 @@ check = save_and_verify_clusters(adata, OUTPUT, ROOT)
 
 # %% [markdown]
 # ## Next: 05. Spatial Analysis
-
+#
 # In `05_spatial_analysis.ipynb`, the domains are examined on the square-grid neighbour graph.
-
+#
 # **Input**: results/adata/04_clustered.h5ad

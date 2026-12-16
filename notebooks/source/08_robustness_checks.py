@@ -14,14 +14,14 @@
 
 # %% [markdown]
 # # 08 · Robustness and QC Sensitivity Checks
-
-# **Goal**: Assess the robustness of clustering results and their sensitivity to QC thresholds and alternative clustering resolutions
-
+#
+# **Goal**: Assess the robustness of clustering results and their sensitivity to QC thresholds and alternative clustering resolutions.
+#
 # **Input**: results/adata/07_annotated.h5ad
-
-# **Output**: results/adata/08_robustness.h5ad, robustness summary tables, and figures
-
-# **Note**: This is a diagnostic analysis, not biological validation. No QC filtering is applied to the original dataset, and the existing Leiden clusters and provisional annotations are preserved. Results remain exploratory
+#
+# **Output**: results/adata/08_robustness.h5ad, robustness summary tables, and figures.
+#
+# **Note**: This is a diagnostic analysis, not biological validation. No QC filtering is applied to the original dataset, and the existing Leiden clusters and provisional annotations are preserved. Results remain exploratory.
 
 # %% [markdown]
 # ## 1. Imports and paths
@@ -37,9 +37,8 @@ import matplotlib.pyplot as plt
 from scipy import sparse, stats
 from sklearn.metrics import adjusted_rand_score
 
-
 def setup_robustness_paths():
-
+    
     ROOT = next((p for p in [Path.cwd(), *Path.cwd().parents] if (p / "results/adata/07_annotated.h5ad").exists()), None)
     if ROOT is None:
         raise FileNotFoundError("Run 07_biological_annotation first; missing results/adata/07_annotated.h5ad")
@@ -57,16 +56,17 @@ def setup_robustness_paths():
 
 ROOT, INPUT, OUTPUT, TAB, FIG, SEED, rng = setup_robustness_paths()
 
+
 # %% [markdown]
 # ## 2. Load and verify data integrity
-
-# Load the annotated AnnData from Step 07 and verify its dimensions, spatial coordinates, expression and spatial neighbor graphs, raw count layer, QC metrics, and provisional annotations
-
-# Preserve the original Leiden cluster labels for comparison during robustness checks. Report the dataset dimensions, number of clusters, and spatial graph connections
+#
+# Load the annotated AnnData from Step 07 and verify its dimensions, spatial coordinates, expression and spatial neighbor graphs, raw count layer, QC metrics, and provisional annotations.
+#
+# Preserve the original Leiden cluster labels for comparison during robustness checks. Report the dataset dimensions, number of clusters, and spatial graph connections.
 
 # %%
 def load_and_validate_annotations(input_path):
-
+    
     adata = sc.read_h5ad(input_path)
     assert adata.n_obs > 0 and adata.n_vars > 0
     assert 'leiden' in adata.obs and 'spatial' in adata.obsm
@@ -82,12 +82,13 @@ def load_and_validate_annotations(input_path):
 
 adata, original_leiden, clusters = load_and_validate_annotations(INPUT)
 
+
 # %% [markdown]
 # ## 3. Cluster size imbalance and QC summaries
-
-# Summarize cluster sizes and QC metrics (total counts, detected genes, and mitochondrial percentage when available). Export the summary table and cluster size plot
-
-# These results are descriptive and do not establish technical confounding
+#
+# Summarize cluster sizes and QC metrics (total counts, detected genes, and mitochondrial percentage when available). Export the summary table and cluster size plot.
+#
+# These results are descriptive and do not establish technical confounding.
 
 # %%
 def summarize_cluster_qc(adata, tab_dir, fig_dir):
@@ -103,7 +104,6 @@ def summarize_cluster_qc(adata, tab_dir, fig_dir):
 
     rows = []
     for cl, frame in obs.groupby('leiden', sort=False):
-
         row = {'leiden': cl, 'n_bins': len(frame), 'fraction': len(frame) / len(obs)}
         for col in qc_cols:
             v = frame[col].dropna()
@@ -122,26 +122,25 @@ def summarize_cluster_qc(adata, tab_dir, fig_dir):
     fig.tight_layout()
     fig.savefig(fig_dir / '08_cluster_sizes.png', dpi=170)
     plt.show()
-
+    
     return qc_cols, obs, cluster_qc
 
 qc_cols, obs, cluster_qc = summarize_cluster_qc(adata, TAB, FIG)
 
 # %% [markdown]
 # ## 4. QC association with cluster assignments
-
-# Use Kruskal–Wallis tests to assess differences in QC metrics across Leiden clusters. Report approximate effect sizes and visualize QC distributions using boxplots
-
-# Export the results to 08_qc_cluster_associations.csv and 08_qc_by_cluster.png
-
-# These analyses are exploratory; spatial dependence limits the interpretation of p-values
+#
+# Use Kruskal–Wallis tests to assess differences in QC metrics across Leiden clusters. Report approximate effect sizes and visualize QC distributions using boxplots.
+#
+# Export the results to 08_qc_cluster_associations.csv and 08_qc_by_cluster.png.
+#
+# These analyses are exploratory; spatial dependence limits the interpretation of p-values.
 
 # %%
 def analyze_qc_cluster_associations(obs, qc_cols, clusters, tab_dir, fig_dir):
 
     association = []
     for col in qc_cols:
-
         groups = [g[col].dropna().to_numpy(dtype=float) for _, g in obs.groupby('leiden', sort=False)]
         groups = [v for v in groups if len(v)]
         if len(groups) >= 2 and len(np.unique(np.concatenate(groups))) > 1:
@@ -152,37 +151,36 @@ def analyze_qc_cluster_associations(obs, qc_cols, clusters, tab_dir, fig_dir):
 
         else:
             h, p, eps2 = (np.nan, np.nan, np.nan)
-        association.append({'qc_metric': col, 'kruskal_H': h, 'nominal_p': p, 'epsilon_squared_approx': eps2, 'note': 'exploratory; bins spatially dependent'})
 
+        association.append({'qc_metric': col, 'kruskal_H': h, 'nominal_p': p, 'epsilon_squared_approx': eps2, 'note': 'exploratory; bins spatially dependent'})
+        
     qc_tests = pd.DataFrame(association)
     qc_tests.to_csv(tab_dir / '08_qc_cluster_associations.csv', index=False)
     print(qc_tests.to_string(index=False))
-
     fig, axes = plt.subplots(1, len(qc_cols), figsize=(max(8, 5 * len(qc_cols)), 5), squeeze=False)
     for ax, col in zip(axes[0], qc_cols):
         data = [obs.loc[obs['leiden'] == cl, col].dropna().to_numpy() for cl in clusters]
         ax.boxplot(data, showfliers=False, tick_labels=clusters)
         ax.set(title=col, xlabel='Leiden', ylabel=col)
         ax.tick_params(axis='x', rotation=90, labelsize=7)
-
     fig.suptitle('QC distributions by original cluster (outliers hidden)')
     fig.tight_layout()
     fig.savefig(fig_dir / '08_qc_by_cluster.png', dpi=170)
     plt.show()
-
+    
     return qc_tests
 
 qc_tests = analyze_qc_cluster_associations(obs, qc_cols, clusters, TAB, FIG)
 
 # %% [markdown]
 # ## 5 · Sensitivity of the domains to each analysis choice
-
+#
 # The ten split embeddings saved by Step 04 are reused. For each variant, one choice is changed and the domains are rebuilt on every split. Two numbers are reported:
-
+#
 # - **ARI across splits** (marrow bins, mean ± SD over 45 split pairs): is the variant itself reproducible?
-# - **ARI vs pipeline** (split 42, marrow bins): how much does the choice change the reported domains? Compare with the split-to-split ARI of the pipeline, which is the level of change caused by sampling noise alone
-
-# Variants: pipeline; no smoothing; smoothing across compartments (bone signal allowed into marrow); 10 PCs instead of 30; depth-residualised embedding; Leiden seeds 0, 1, 2 on split 42
+# - **ARI vs pipeline** (split 42, marrow bins): how much does the choice change the reported domains? Compare with the split-to-split ARI of the pipeline, which is the level of change caused by sampling noise alone.
+#
+# Variants: pipeline; no smoothing; smoothing across compartments (bone signal allowed into marrow); 10 PCs instead of 30; depth-residualised embedding; Leiden seeds 0, 1, 2 on split 42.
 
 # %%
 sys.path.insert(0, str(ROOT / "src"))
@@ -211,7 +209,6 @@ def analyze_clustering_sensitivity(adata, tab_dir, fig_dir, seed=42):
             return smooth_embedding(pcs[s], A_all, 2)
         
         e = smooth_embedding(pcs[s], A_in, 2)
-
         return residualize(e, log_depth, marrow) if variant == "depth-residualised" else e
 
     def labels(variant, s, k=n_pcs, rseed=seed):
@@ -260,13 +257,13 @@ print(pd.DataFrame(adata.uns["domain_stability"]).set_index("domain").round(2).t
 
 # %% [markdown]
 # ## 5b · Count-splitting model, block size and two other domain methods
-
+#
 # Four further checks, each changing one assumption of the pipeline:
-
-# 1. **Negative-binomial data thinning.** Binomial thinning gives independent halves only for Poisson counts; these counts are overdispersed, so the halves stay correlated and some double dipping remains. NB data thinning (Neufeld, Dharamshi, Gao & Witten 2024) splits each count with a Beta-distributed share that depends on the gene's NB size, which gives independent halves for NB counts. The whole domain step is rerun on an NB split, each interpreted domain is matched to its best-overlapping NB domain, and its label program is retested on the NB test half
-# 2. **Block size** of the pseudobulk test: 4, 8 (pipeline), 12 and 16 bins (224–896 µm). For each, the label programs are retested and the random-label null is rerun
-# 3. **BANKSY-style features** (Singhal et al. 2024): each bin's own PCs plus its neighbourhood mean as a separate block (λ = 0.8, no azimuthal gradients), in place of the pipeline's averaging, clustered with the same Leiden settings on all ten splits
-# 4. **Consensus clustering** (Monti et al. 2003): the pipeline's marrow labels from 10 splits × 3 Leiden seeds are combined in a co-assignment matrix and cut by average linkage into as many clusters as the pipeline's raw marrow domains. Each bin gets a certainty (how often it falls with its consensus cluster)
+#
+# 1. **Negative-binomial data thinning.** Binomial thinning gives independent halves only for Poisson counts; these counts are overdispersed, so the halves stay correlated and some double dipping remains. NB data thinning (Neufeld, Dharamshi, Gao & Witten 2024) splits each count with a Beta-distributed share that depends on the gene's NB size, which gives independent halves for NB counts. The whole domain step is rerun on an NB split, each interpreted domain is matched to its best-overlapping NB domain, and its label program is retested on the NB test half.
+# 2. **Block size** of the pseudobulk test: 4, 8 (pipeline), 12 and 16 bins (224–896 µm). For each, the label programs are retested and the random-label null is rerun.
+# 3. **BANKSY-style features** (Singhal et al. 2024): each bin's own PCs plus its neighbourhood mean as a separate block (λ = 0.8, no azimuthal gradients), in place of the pipeline's averaging, clustered with the same Leiden settings on all ten splits.
+# 4. **Consensus clustering** (Monti et al. 2003): the pipeline's marrow labels from 10 splits × 3 Leiden seeds are combined in a co-assignment matrix and cut by average linkage into as many clusters as the pipeline's raw marrow domains. Each bin gets a certainty (how often it falls with its consensus cluster).
 
 # %%
 from visium_methods import (split_counts, estimate_nb_size, pearson_pca, banksy_features, consensus_labels,
@@ -296,6 +293,7 @@ def program_test(test_counts, labels, domain, program, block):
                                   min_total_count=0, gene_names=np.array(names),
                                   totals=np.asarray(test_counts.sum(axis=1)).ravel(),
                                   reference=contrast_reference(labels, domain))
+    
     return None if res.empty else res.iloc[0]
 
 
@@ -314,10 +312,9 @@ def nb_thinning_check():
     j = domain_jaccard(pipeline_raw[marrow], nb_labels[marrow])
     rows = []
     for d, programs in LABEL_PROGRAMS.items():
-
         if d == "bone":
             match, jac = "bone", 1.0
-
+            
         else:
             m = pipeline_raw == d
             match = pd.Series(nb_labels[m]).value_counts().index[0]
@@ -328,6 +325,7 @@ def nb_thinning_check():
             rows.append({"domain": d, "nb_domain": match, "jaccard_with_pipeline": jac, "program": prog,
                          "log2fc_nb_split": None if r is None else r["log2fc_pooled"],
                          "padj_nb_split": None if r is None else r["padj"], "supported_nb_split": supported(r)})
+            
     table = pd.DataFrame(rows)
     summary = {"median_nb_size_expressed_genes": float(np.median(size[expressed])),
                "frac_expressed_genes_size_below_10": float((size[expressed] < 10).mean()),
@@ -388,8 +386,9 @@ def other_domain_methods():
              "ARI_across_splits": np.nan, **{f"jaccard_{d}": float(jc.get(d, np.nan)) for d in interpreted}}]
     cert = pd.Series(certainty).groupby(pipe_m).mean().rename("mean_consensus_certainty")
     labels_for_plot = {"Pipeline (split 42)": pipe_m, "BANKSY-style (split 42)": banksy[42], "Consensus": cons_named}
-
+    
     return pd.DataFrame(rows), cert, labels_for_plot
+
 
 nb_table, nb_summary = nb_thinning_check()
 block_table, block_calib = block_size_check()
@@ -422,12 +421,12 @@ plt.show()
 
 # %% [markdown]
 # ## 6 · Spatial continuity: within-domain edge fraction
-
-# Fraction of grid edges joining bins with the same label, compared with randomly shuffled labels. **Descriptive only**: the domains were built from a spatially smoothed embedding, so high continuity is partly guaranteed by construction, and shuffled labels ignore spatial dependence
+#
+# Fraction of grid edges joining bins with the same label, compared with randomly shuffled labels. **Descriptive only**: the domains were built from a spatially smoothed embedding, so high continuity is partly guaranteed by construction, and shuffled labels ignore spatial dependence.
 
 # %%
 def analyze_spatial_continuity(adata, original_leiden, tab_dir, fig_dir, rng):
-
+    
     W = adata.obsp['spatial_connectivities'].tocsr()
     W = W.maximum(W.T).tocsr()
     W.setdiag(0)
@@ -441,6 +440,7 @@ def analyze_spatial_continuity(adata, original_leiden, tab_dir, fig_dir, rng):
     for i in range(N_PERMS):
         shuffled = rng.permutation(code)
         null[i] = np.mean(shuffled[r] == shuffled[col])
+
     spatial_summary = pd.DataFrame([{'n_undirected_edges': len(r), 'within_cluster_fraction': observed, 'shuffled_mean': float(null.mean()), 'shuffled_sd': float(null.std(ddof=1)), 'n_shuffles': N_PERMS, 'interpretation': 'descriptive; shuffled labels ignore spatial dependence'}])
     spatial_summary.to_csv(tab_dir / '08_spatial_continuity.csv', index=False)
     print(spatial_summary.to_string(index=False))
@@ -459,10 +459,10 @@ N_PERMS, spatial_summary = analyze_spatial_continuity(adata, original_leiden, TA
 
 # %% [markdown]
 # ## 7. Exploratory QC threshold sensitivity (without filtering)
-
-# Estimate bin retention across Leiden clusters under illustrative QC thresholds. Export a summary table and plot
-
-# No filtering or reclustering is performed
+#
+# Estimate bin retention across Leiden clusters under illustrative QC thresholds. Export a summary table and plot.
+#
+# No filtering or reclustering is performed.
 
 # %%
 def evaluate_hypothetical_qc_retention(obs, qc_cols, clusters, tab_dir, fig_dir):
@@ -492,23 +492,23 @@ def evaluate_hypothetical_qc_retention(obs, qc_cols, clusters, tab_dir, fig_dir)
     fig.tight_layout()
     fig.savefig(fig_dir / '08_hypothetical_qc_retention.png', dpi=170)
     plt.show()
-
+    
     return retention_df
 
 retention_df = evaluate_hypothetical_qc_retention(obs, qc_cols, clusters, TAB, FIG)
 
 # %% [markdown]
 # ## 8. Save and reload validation
-
-# Save the robustness results and processing settings to 08_robustness.h5ad, then reload the file to verify data integrity
-
-# Confirm that the original Leiden labels, spatial graphs, raw counts, and provisional annotations are preserved
-
-# These checks are diagnostic and do not validate biological cell identities
+#
+# Save the robustness results and processing settings to 08_robustness.h5ad, then reload the file to verify data integrity.
+#
+# Confirm that the original Leiden labels, spatial graphs, raw counts, and provisional annotations are preserved.
+#
+# These checks are diagnostic and do not validate biological cell identities.
 
 # %%
 def save_and_verify_robustness(adata, original_leiden, resolutions, seed, n_perms, output_path, tab_dir, fig_dir, root):
-
+    
     assert adata.obs['leiden'].equals(original_leiden), 'Original cluster labels changed'
     adata.uns['step08_settings'] = {'diagnostic_only': True, 'qc_filters_applied': False, 'stability_settings': resolutions, 'seed': seed, 'spatial_shuffles': n_perms, 'spatial_null_calibrated': False, 'image_registration_verified': False}
     adata.write_h5ad(output_path, compression='gzip')
@@ -533,10 +533,8 @@ def save_and_verify_robustness(adata, original_leiden, resolutions, seed, n_perm
 check = save_and_verify_robustness(adata, original_leiden, RESOLUTIONS, SEED, N_PERMS, OUTPUT, TAB, FIG, ROOT)
 
 # %% [markdown]
-# ### Completion · Step 08
-
-# Read the per-domain stability (Step 04), the null calibration (Step 06) and the sensitivity table above before drawing biological conclusions. QC thresholds were evaluated without applying filters
-
-# **Output**: results/adata/08_robustness.h5ad
-
-# **Next**: `09_replication.ipynb` repeats the pipeline on the other sections of GSE342703 when their files are in `data/`
+# ## Next: 09. Replication
+#
+# In `09_replication.ipynb`, the reproducible domains and their associated biological programs are evaluated in independent sections (HD-01, HD-03, and HD-04) of the same GEO series (GSE342703) using the same analysis pipeline.
+#
+# **Input**: results/adata/07_annotated.h5ad, Step 06–07 tables, and additional section data.

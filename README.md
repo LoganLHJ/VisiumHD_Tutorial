@@ -2,8 +2,6 @@
 
 *A reproducible, statistically careful workflow for shallow, depth-structured spatial bins*
 
-[![CI](https://github.com/LoganLHJ/VisiumHD_Tutorial/actions/workflows/ci.yml/badge.svg)](https://github.com/LoganLHJ/VisiumHD_Tutorial/actions/workflows/ci.yml)
-
 A reproducible Scanpy/Squidpy workflow for human subchondral bone (Visium HD, 56-µm bins), using GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703). The main analysis uses section HD-02 ([GSM9936742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9936742)); HD-01, HD-03 and HD-04 are used to test replication.
 
 > Exploratory, bin-level analysis of tissue domains. It does not identify single cells. Not for clinical use.
@@ -24,7 +22,7 @@ What you will learn, step by step:
 
 **Not covered.** This is not a general Visium HD walkthrough. Only the submitters' 56-µm bins are public for this dataset, so the repository does not show the standard Space Ranger `binned_outputs` (2/8/16 µm), choosing a bin size, nucleus or cell segmentation, or SpatialData. For those, start from the [Space Ranger documentation](https://www.10xgenomics.com/support/software/space-ranger), the [scverse SpatialData](https://spatialdata.scverse.org) and [Squidpy](https://squidpy.readthedocs.io) tutorials, and [bin2cell](https://github.com/Teichlab/bin2cell) for cell-level Visium HD. Several steps are specific to bone (H&E bone segmentation, bone/marrow contrasts); the reasoning transfers, the code needs adapting.
 
-**Tested on** macOS (Apple Silicon) and Linux, Python 3.11. CI runs the unit tests and the full pipeline on HD-02 on every push.
+**Tested on** macOS (Apple Silicon) and Linux, Python 3.11.
 
 ## Quick start
 
@@ -77,7 +75,7 @@ If you download files from GEO yourself: GEO serves the `.parquet`, `.png` and `
 
 Shared code is in `src/` (`visium_methods.py`, `section_pipeline.py`, `deconvolution.py`) and is unit-tested in `tests/`. Outputs go to `results/`, which Git ignores.
 
-**Editing notebooks.** Each notebook is paired with a plain-text source in `notebooks/source/` (jupytext, see `jupytext.toml`). Edit either side, then run `jupytext --sync notebooks/*.ipynb`; CI fails if a pair is out of sync. Run `pytest -q tests` before pushing.
+**Editing notebooks.** Each notebook is paired with a plain-text source in `notebooks/source/` (jupytext, see `jupytext.toml`). Edit either side, then run `jupytext --sync notebooks/*.ipynb`. Before pushing, run `python scripts/check_notebook_sync.py` and `pytest -q tests`.
 
 ## Key method choices
 
@@ -146,7 +144,7 @@ Against the other marrow only, no single gene reaches the 2-fold marker rule in 
 | `No module named 'skimage'` or `'jupytext'` | Run `conda env update -n visiumHD -f environment.yml` |
 | `'csr_array' object has no attribute 'getnnz'` | Packages are newer than pinned: update the environment as above |
 | `No such file or directory` (input) | Check the file names in `data/` |
-| `OUT OF SYNC` in CI | Run `jupytext --sync notebooks/*.ipynb` and commit both files |
+| `OUT OF SYNC` from `check_notebook_sync.py` | Run `jupytext --sync notebooks/*.ipynb` and commit both files |
 | A later notebook fails on its own | Run the earlier notebooks first |
 
 ## Data and citation

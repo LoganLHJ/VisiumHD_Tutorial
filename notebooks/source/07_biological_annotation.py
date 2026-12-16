@@ -14,14 +14,14 @@
 
 # %% [markdown]
 # # 07 · Exploratory Biological Annotation
-
-# **Goal**: Give each reproducible domain a provisional label from curated gene programs, with a rule that is written down before looking at the result
-
+#
+# **Goal**: Give each reproducible domain a provisional label from curated gene programs, with a rule that is written down before looking at the result.
+#
 # **Input**: results/adata/06_markers.h5ad
-
+#
 # **Output**: results/adata/07_annotated.h5ad, `07_program_tests.csv`, `07_program_support.csv`, `07_provisional_domain_annotations.csv`, figures
-
-# **Note**: Labels are hypotheses for spatial-bin domains (several cells per 56-µm bin), not cell-type calls
+#
+# **Note**: Labels are hypotheses for spatial-bin domains (several cells per 56-µm bin), not cell-type calls.
 
 # %% [markdown]
 # ## 1. Imports and paths
@@ -51,9 +51,8 @@ def setup_annotation_paths():
     table_dir = root / "results/tables"
     for path in (output_path.parent, fig_dir, table_dir):
         path.mkdir(parents=True, exist_ok=True)
-
+        
     return root, input_path, output_path, fig_dir, table_dir
-
 
 ROOT, INPUT, OUTPUT, FIG, TAB = setup_annotation_paths()
 SEED = 42
@@ -66,17 +65,16 @@ from visium_methods import spatial_blocks, paired_block_pseudobulk, program_coun
 
 # %% [markdown]
 # ## 2. Load and validate marker analysis results
-
-# Load the AnnData output from Step 06 and verify that Leiden cluster labels, marker-ranking results, raw counts, and spatial/expression neighbor graphs are available. Preserve the original Leiden cluster IDs for downstream biological annotation. All annotations remain exploratory and do not represent validated cell-type identities
+#
+# Load the AnnData output from Step 06 and verify that Leiden cluster labels, marker-ranking results, raw counts, and spatial/expression neighbor graphs are available. Preserve the original Leiden cluster IDs for downstream biological annotation. All annotations remain exploratory and do not represent validated cell-type identities.
 
 # %%
 def load_and_validate_markers(input_path):
-
+    
     adata = sc.read_h5ad(input_path)
     assert "leiden" in adata.obs and "counts_test" in adata.layers
     assert "step06_settings" in adata.uns and "domain_stability" in adata.uns, "Run Steps 04 and 06 first"
     adata.obs["leiden"] = adata.obs["leiden"].astype("category")
-
     return adata, list(adata.obs["leiden"].cat.categories)
 
 adata, clusters = load_and_validate_markers(INPUT)
@@ -88,8 +86,8 @@ print("AnnData:", adata.shape, "Domains:", clusters)
 
 # %% [markdown]
 # ## 3 · Candidate programs
-
-# Programs relevant to subchondral bone and marrow, including **osteocytes** (embedded in mineralised matrix, the main cell type of the bone domain) and **osteoclasts**. Genes missing from the probe panel are reported and excluded; a program needs at least two genes
+#
+# Programs relevant to subchondral bone and marrow, including **osteocytes** (embedded in mineralised matrix, the main cell type of the bone domain) and **osteoclasts**. Genes missing from the probe panel are reported and excluded; a program needs at least two genes.
 
 # %%
 PROGRAMS = {
@@ -117,8 +115,8 @@ print(coverage.to_string(index=False))
 
 # %% [markdown]
 # ## 4 · Test each program per domain (held-out counts)
-
-# Each program's genes are summed into one meta-gene, which goes through **the same paired spatial-block pseudobulk test as Step 06**, on `counts_test`, with library sizes from all genes and the same comparison groups (bone vs marrow; a marrow domain vs the other marrow). This gives each program a fold change versus the domain's surroundings and a p-value, on the count scale, with no per-bin normalisation and no reuse of the clustering counts
+#
+# Each program's genes are summed into one meta-gene, which goes through **the same paired spatial-block pseudobulk test as Step 06**, on `counts_test`, with library sizes from all genes and the same comparison groups (bone vs marrow; a marrow domain vs the other marrow). This gives each program a fold change versus the domain's surroundings and a p-value, on the count scale, with no per-bin normalisation and no reuse of the clustering counts.
 
 # %%
 def test_programs(adata, P, program_names):
@@ -135,13 +133,13 @@ def test_programs(adata, P, program_names):
                                       min_blocks=settings06["min_blocks"], min_total_count=0,
                                       gene_names=np.array(program_names), totals=totals,
                                       reference=contrast_reference(labels, d))
+        
         if res.empty:
             continue
-
         res = res.rename(columns={"gene": "program"})
         res.insert(0, "domain", d)
         frames.append(res)
-
+        
     return pd.concat(frames, ignore_index=True)
 
 program_tests = test_programs(adata, P, program_names)
@@ -151,19 +149,19 @@ print(program_tests.groupby("domain", sort=False).head(3)[["domain", "program", 
 
 # %% [markdown]
 # ## 5 · Labelling rule
-
+#
 # Written before the result is read, applied in this order:
-
-# 1. Domain is `marrow_unstable` or has median Jaccard < 0.5 → **Not interpreted (unstable)**
-# 2. Domain could not be tested (fewer than 8 usable blocks) → **Not interpreted (too few blocks)**
+#
+# 1. Domain is `marrow_unstable` or has median Jaccard < 0.5 → **Not interpreted (unstable)**.
+# 2. Domain could not be tested (fewer than 8 usable blocks) → **Not interpreted (too few blocks)**.
 # 3. A program is *supported* in a domain if
 #    - padj < 0.05 and pooled log2 fold change ≥ 0.58 (1.5-fold), **and**
-#    - the same holds after removing the program gene with the most counts in that domain (leave-one-out). A summed program can otherwise be carried by one abundant gene that is not specific to the cell type
-# 4. No supported program → **Unresolved / mixed**
-# 5. Supported programs are ranked by their **robust fold change**, the smaller of the full and the leave-one-out log2 fold change, so a program inflated by one gene does not outrank the others. One supported program, or the top one exceeding the next supported program by ≥ 0.5 log2 units → that program is the label. Otherwise the label names both (**A + B**)
-# 6. Reported with the label, not required for it: program genes that are also Step 06 shortlisted markers, the stability class and the `depth_sensitive` flag from Step 04
-
-# The 1.5-fold threshold is lower than the gene-level one (2-fold) because a 56-µm domain mixes several cell types, which dilutes any single program
+#    - the same holds after removing the program gene with the most counts in that domain (leave-one-out). A summed program can otherwise be carried by one abundant gene that is not specific to the cell type.
+# 4. No supported program → **Unresolved / mixed**.
+# 5. Supported programs are ranked by their **robust fold change**, the smaller of the full and the leave-one-out log2 fold change, so a program inflated by one gene does not outrank the others. One supported program, or the top one exceeding the next supported program by ≥ 0.5 log2 units → that program is the label. Otherwise the label names both (**A + B**).
+# 6. Reported with the label, not required for it: program genes that are also Step 06 shortlisted markers, the stability class and the `depth_sensitive` flag from Step 04.
+#
+# The 1.5-fold threshold is lower than the gene-level one (2-fold) because a 56-µm domain mixes several cell types, which dilutes any single program.
 
 # %%
 MAX_PADJ = 0.05
@@ -173,7 +171,6 @@ MIN_MARGIN = 0.5
 
 def leave_one_out_tests(adata):
 
-    # Test every program with each of its genes left out once; returns one frame per domain/variant
     variants = {f"{p}|-{g}": [x for x in used_genes[p] if x != g]
                 for p in program_names for g in used_genes[p] if len(used_genes[p]) >= 3}
     P_loo, names_loo, _ = program_counts(adata.layers["counts_test"], adata.var_names, variants)
@@ -247,8 +244,9 @@ def propose_annotations(program_tests, loo_tests):
             row["provisional_label"] = best[0] if margin >= MIN_MARGIN else f"{best[0]} + {runner[0]}"
 
         rows.append(row)
-
+        
     return pd.DataFrame(rows), pd.DataFrame(support_rows)
+
 
 loo_tests = leave_one_out_tests(adata)
 annotation, support = propose_annotations(program_tests, loo_tests)
@@ -313,10 +311,10 @@ plot_provisional_spatial_programs(adata, annotation, FIG)
 
 # %% [markdown]
 # ## 7. Save and reload validation
-
-# Save the annotated AnnData with processing settings and reload it to verify data integrity, preserved Leiden clusters, spatial graphs, raw counts, and output files
-
-# Annotations remain provisional and do not represent validated cell-type identities
+#
+# Save the annotated AnnData with processing settings and reload it to verify data integrity, preserved Leiden clusters, spatial graphs, raw counts, and output files.
+#
+# Annotations remain provisional and do not represent validated cell-type identities.
 
 # %%
 def save_and_verify_annotations(adata, output_path, table_dir, fig_dir):
@@ -345,7 +343,7 @@ print("Output:", OUTPUT.relative_to(ROOT))
 
 # %% [markdown]
 # ## Next: 08. Robustness Checks
-
-# In `08_robustness_checks.ipynb`, the domain pipeline is rerun with one choice changed at a time across the ten count splits
-
+#
+# In `08_robustness_checks.ipynb`, the domain pipeline is rerun with one choice changed at a time across the ten count splits.
+#
 # **Input**: results/adata/07_annotated.h5ad

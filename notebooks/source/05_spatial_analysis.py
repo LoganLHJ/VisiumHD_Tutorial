@@ -14,14 +14,14 @@
 
 # %% [markdown]
 # # 05 · Spatial Neighborhood Analysis
-
-# **Goal**: Analyze spatial relationships between neighboring bins, assess the spatial organization of Leiden clusters, and calculate Moran's I to identify spatial gene expression patterns
-
+#
+# **Goal**: Analyze spatial relationships between neighboring bins, assess the spatial organization of Leiden clusters, and calculate Moran's I to identify spatial gene expression patterns.
+#
 # **Input**: results/adata/04_clustered.h5ad
-
+#
 # **Output**: results/adata/05_spatial.h5ad, spatial analysis figures, and summary tables
-
-# **Note**: Spatial neighborhoods are constructed independently of gene expression similarity. QC filtering was not applied in Step 2, and tissue-image registration has not been validated
+#
+# **Note**: Spatial neighborhoods are constructed independently of gene expression similarity. QC filtering was not applied in Step 2, and tissue-image registration has not been validated.
 
 # %% [markdown]
 # ## 1 · Imports and paths
@@ -44,6 +44,7 @@ def setup_spatial_paths():
                  if (p / "results/adata/04_clustered.h5ad").exists()), None)
     if root is None:
         raise FileNotFoundError("Run Step 04 first; could not locate results/adata/04_clustered.h5ad")
+    
     input_path = root / "results/adata/04_clustered.h5ad"
     output_path = root / "results/adata/05_spatial.h5ad"
     fig_dir = root / "results/figures"
@@ -61,12 +62,12 @@ print("Project root:", ROOT)
 
 # %% [markdown]
 # ## 2 · Load and validate clustered data
-
-# Load the clustered AnnData file from Step 4 and verify that Leiden cluster labels, spatial coordinates, neighborhood graphs, and original raw counts are correctly preserved for spatial analysis
+#
+# Load the clustered AnnData file from Step 4 and verify that Leiden cluster labels, spatial coordinates, neighborhood graphs, and original raw counts are correctly preserved for spatial analysis.
 
 # %%
 def load_and_validate_clustered(input_path):
-
+    
     adata = sc.read_h5ad(input_path)
     assert "spatial" in adata.obsm and adata.obsm["spatial"].shape == (adata.n_obs, 2)
     assert np.isfinite(adata.obsm["spatial"]).all()
@@ -85,12 +86,12 @@ print("Spatial coordinates range:", np.min(adata.obsm["spatial"], axis=0), np.ma
 
 # %% [markdown]
 # ## 3 · Construct a spatial neighborhood graph
-
-# Visium HD bins sit on a square grid. Connect each bin to its 4 edge-sharing neighbours using the integer grid indices (`array_row`, `array_col`). A generic 6-nearest-neighbour graph is not used: on a square grid the 4 diagonal neighbours tie at the same distance, so picking 2 of them is arbitrary and makes the graph direction-biased
+#
+# Visium HD bins sit on a square grid. Connect each bin to its 4 edge-sharing neighbours using the integer grid indices (`array_row`, `array_col`). A generic 6-nearest-neighbour graph is not used: on a square grid the 4 diagonal neighbours tie at the same distance, so picking 2 of them is arbitrary and makes the graph direction-biased.
 
 # %%
 def construct_spatial_neighbors(adata, n_neighbors=4):
-
+    
     assert {"array_row", "array_col"} <= set(adata.obs.columns), "Grid indices missing (set in Step 01)"
     adata.obsm["spatial_grid"] = adata.obs[["array_col", "array_row"]].to_numpy(dtype=float)
     sq.gr.spatial_neighbors(
@@ -101,7 +102,6 @@ def construct_spatial_neighbors(adata, n_neighbors=4):
         n_rings=1,
         key_added="spatial",
     )
-
     assert "spatial_connectivities" in adata.obsp
     assert "spatial_distances" in adata.obsp
     assert "connectivities" in adata.obsp
@@ -109,6 +109,7 @@ def construct_spatial_neighbors(adata, n_neighbors=4):
     assert sparse.issparse(W) and W.shape == (adata.n_obs, adata.n_obs)
     assert W.nnz > 0
     assert (W != W.T).nnz == 0, "Spatial graph should be symmetric"
+
     return W
 
 SPATIAL_N_NEIGHBORS = 4
@@ -120,12 +121,12 @@ print("Expression graph preserved:", adata.obsp["connectivities"].shape)
 
 # %% [markdown]
 # ## 4 · Visualize spatial distribution of domains
-
-# Domains from Step 04 (`marrow_unstable` in grey). Coordinates only; the image overlay is in Step 02
+#
+# Domains from Step 04 (`marrow_unstable` in grey). Coordinates only; the image overlay is in Step 02.
 
 # %%
 def plot_spatial_domains(adata, figure_dir):
-
+    
     xy = adata.obsm["spatial"]
     categories = list(adata.obs["leiden"].cat.categories)
     cmap = plt.get_cmap("tab10")
@@ -146,14 +147,14 @@ plot_spatial_domains(adata, FIG)
 
 # %% [markdown]
 # ## 5 · Spatial neighborhood enrichment
-
-# Tests whether domains touch each other more or less often than expected under random relabelling
-
-# **Read with care**: domains were built from a spatially smoothed embedding, so strong self-enrichment (the diagonal) is expected by construction and is not evidence of biology. The off-diagonal pattern (which domains border which) is the descriptive part. Enrichment does not indicate cell–cell communication
+#
+# Tests whether domains touch each other more or less often than expected under random relabelling.
+#
+# **Read with care**: domains were built from a spatially smoothed embedding, so strong self-enrichment (the diagonal) is expected by construction and is not evidence of biology. The off-diagonal pattern (which domains border which) is the descriptive part. Enrichment does not indicate cell–cell communication.
 
 # %%
 def run_neighborhood_enrichment(adata, table_dir, figure_dir, n_perms=100, seed=42):
-
+    
     sq.gr.nhood_enrichment(
         adata,
         cluster_key="leiden",
@@ -162,7 +163,6 @@ def run_neighborhood_enrichment(adata, table_dir, figure_dir, n_perms=100, seed=
         seed=seed,
         n_jobs=1,
     )
-
     result = adata.uns["leiden_nhood_enrichment"]
     z = np.asarray(result["zscore"])
     cluster_names = adata.obs["leiden"].cat.categories.astype(str).tolist()
@@ -172,7 +172,7 @@ def run_neighborhood_enrichment(adata, table_dir, figure_dir, n_perms=100, seed=
     )
     ncl = len(cluster_names)
     fig, ax = plt.subplots(figsize=(max(8, ncl * 0.35), max(7, ncl * 0.32)))
-    # Cap extreme z-scores only for readable visualization; full values are exported
+    # Cap extreme z-scores only for readable visualization; full values are exported.
     heat = ax.imshow(np.clip(z, -10, 10), cmap="coolwarm", vmin=-10, vmax=10, interpolation="nearest")
     ax.set_xticks(range(ncl), cluster_names, rotation=90, fontsize=7)
     ax.set_yticks(range(ncl), cluster_names, fontsize=7)
@@ -192,10 +192,10 @@ print("Enrichment z-score matrix:", z.shape)
 
 # %% [markdown]
 # ## 6 · Spatial autocorrelation (Moran's I) on Pearson residuals
-
-# Moran's I on log-normalized values would mostly echo the depth pattern, because depth is itself strongly spatially structured (it is the bone/marrow pattern). Moran's I is therefore computed on **analytic Pearson residuals** (all counts), which express each gene relative to what the bin's depth predicts. Moran's I of log depth is reported in the same table as a reference
-
-# **Note**: Exploratory. Spatial autocorrelation does not establish cell-type identity
+#
+# Moran's I on log-normalized values would mostly echo the depth pattern, because depth is itself strongly spatially structured (it is the bone/marrow pattern). Moran's I is therefore computed on **analytic Pearson residuals** (all counts), which express each gene relative to what the bin's depth predicts. Moran's I of log depth is reported in the same table as a reference.
+#
+# **Note**: Exploratory. Spatial autocorrelation does not establish cell-type identity.
 
 # %%
 sys.path.insert(0, str(ROOT / "src"))
@@ -203,6 +203,7 @@ from visium_methods import pearson_residuals_subset
 
 
 def morans_i(values, W):
+
     z = values - values.mean()
     return float(len(z) / W.sum() * (z @ (W @ z)) / (z @ z))
 
@@ -213,6 +214,7 @@ def run_candidate_gene_morans_i(adata, table_dir, figure_dir, candidate_genes, n
     print("Genes available:", genes)
     if not genes:
         print("No candidate genes matched; Moran's I skipped (no fabricated results).")
+
         return None
     
     residuals = pearson_residuals_subset(adata.layers["counts"], adata.var_names.get_indexer(genes))
@@ -237,7 +239,7 @@ def run_candidate_gene_morans_i(adata, table_dir, figure_dir, candidate_genes, n
     fig.tight_layout()
     fig.savefig(figure_dir / "05_morans_i_candidate_genes.png", dpi=180)
     plt.show()
-
+    
     return moran
 
 CANDIDATE_GENES = ["SOST", "DMP1", "MEPE", "COL1A1", "COL1A2", "COL2A1", "ACAN", "SPP1", "BGLAP", "RUNX2",
@@ -246,8 +248,8 @@ moran = run_candidate_gene_morans_i(adata, TAB, FIG, CANDIDATE_GENES, n_perms=N_
 
 # %% [markdown]
 # ## 7 · Save and verify spatial analysis results
-
-# Save the spatial analysis results and processing settings in an AnnData file. Reload the saved file to verify that spatial coordinates, Leiden clusters, neighbor graphs, enrichment results, and raw counts are preserved
+#
+# Save the spatial analysis results and processing settings in an AnnData file. Reload the saved file to verify that spatial coordinates, Leiden clusters, neighbor graphs, enrichment results, and raw counts are preserved.
 
 # %%
 def save_and_verify_spatial(adata, output_path, root, spatial_n_neighbors=4,
@@ -283,7 +285,7 @@ print("Output:", OUTPUT.relative_to(ROOT))
 
 # %% [markdown]
 # ## Next: 06. Marker Analysis
-
+#
 # In `06_marker_analysis.ipynb`, domain markers are tested on the held-out counts with a spatial-block pseudobulk design.
-
+#
 # **Input**: results/adata/05_spatial.h5ad

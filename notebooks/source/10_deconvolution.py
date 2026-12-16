@@ -14,19 +14,19 @@
 
 # %% [markdown]
 # # 10 · Deconvolution of 56-µm bins
-
-# **Goal**: Estimate which cell-type-like components make up each bin. At 56 µm a bin holds several cells, so the domains of Step 04 are mixtures; deconvolution says what they are mixtures *of*
-
+#
+# **Goal**: Estimate which cell-type-like components make up each bin. At 56 µm a bin holds several cells, so the domains of Step 04 are mixtures; deconvolution says what they are mixtures *of*.
+#
 # **Input**: results/adata/07_annotated.h5ad; optionally a single-cell reference in `data/reference/` (see Section 6)
-
+#
 # **Output**: `10_topic_selection.csv`, `10_topics.csv`, `10_topic_proportions.csv`, `10_topic_by_domain.csv`, figures; with a reference also `10_reference_*.csv`
-
+#
 # **Two routes**
-
-# 1. **Reference-free (always runs).** A topic model (latent Dirichlet allocation) on counts, the approach of STdeconvolve (Miller et al., *Nat Commun* 2022): each bin is a mixture of K topics, each topic a distribution over genes. No external data is needed, which matters here because only the 56-µm bins are public and no matched single-cell reference is bundled
-# 2. **Reference-based (runs when a reference is supplied).** Cell-type signatures from a single-cell reference, and non-negative least squares (NNLS) of each bin's expression on them
-
-# **How K is chosen (data-driven, not a default).** Topic proportions are fitted on `counts_train`; the held-out log-likelihood per count is scored on the independent `counts_test` of the same bins. The K with the highest held-out likelihood is used. Topics are then named by the curated programs of Step 07 they enrich, and their reproducibility is checked by refitting with another seed
+#
+# 1. **Reference-free (always runs).** A topic model (latent Dirichlet allocation) on counts, the approach of STdeconvolve (Miller et al., *Nat Commun* 2022): each bin is a mixture of K topics, each topic a distribution over genes. No external data is needed, which matters here because only the 56-µm bins are public and no matched single-cell reference is bundled.
+# 2. **Reference-based (runs when a reference is supplied).** Cell-type signatures from a single-cell reference, and non-negative least squares (NNLS) of each bin's expression on them.
+#
+# **How K is chosen (data-driven, not a default).** Topic proportions are fitted on `counts_train`; the held-out log-likelihood per count is scored on the independent `counts_test` of the same bins. The K with the highest held-out likelihood is used. Topics are then named by the curated programs of Step 07 they enrich, and their reproducibility is checked by refitting with another seed.
 
 # %% [markdown]
 # ## 1 · Imports and paths
@@ -48,12 +48,13 @@ def setup_paths():
                  if (p / "results/adata/07_annotated.h5ad").exists()), None)
     if root is None:
         raise FileNotFoundError("Run Steps 01-07 first: results/adata/07_annotated.h5ad not found")
-    
     fig, tab = root / "results/figures", root / "results/tables"
+    
     for p in (fig, tab):
         p.mkdir(parents=True, exist_ok=True)
 
     return root, root / "results/adata/07_annotated.h5ad", fig, tab
+
 
 ROOT, INPUT, FIG, TAB = setup_paths()
 sys.path.insert(0, str(ROOT / "src"))
@@ -65,8 +66,8 @@ print("Scanpy:", version("scanpy"), "Project:", ROOT)
 
 # %% [markdown]
 # ## 2 · Load data and choose the genes
-
-# The model uses the 2,000 genes the pipeline already selected by Pearson residual variance on the training half (Step 03), so gene selection does not look at the test half
+#
+# The model uses the 2,000 genes the pipeline already selected by Pearson residual variance on the training half (Step 03), so gene selection does not look at the test half.
 
 # %%
 adata = sc.read_h5ad(INPUT)
@@ -102,8 +103,8 @@ plt.show()
 
 # %% [markdown]
 # ## 4 · Fit the chosen model, check reproducibility and name the topics
-
-# The model at the chosen K is refitted on all bins with training counts. A second fit with another seed is matched topic by topic; a topic whose gene distribution correlates below 0.8 with its match is flagged *unstable*. A topic is named after the program whose gene mass it enriches most, if that enrichment is at least 2-fold (log2 ≥ 1); otherwise it is *unnamed* and described by its top genes
+#
+# The model at the chosen K is refitted on all bins with training counts. A second fit with another seed is matched topic by topic; a topic whose gene distribution correlates below 0.8 with its match is flagged *unstable*. A topic is named after the program whose gene mass it enriches most, if that enrichment is at least 2-fold (log2 ≥ 1); otherwise it is *unnamed* and described by its top genes.
 
 # %%
 coverage = pd.read_csv(TAB / "07_program_gene_coverage.csv")
@@ -120,6 +121,7 @@ topics = pd.DataFrame({
     "seed_reproducibility_r": np.round(match_r, 3),
     "top_genes": top_genes(beta, genes),
 })
+
 topics["name"] = np.where(topics["program_log2_enrichment"] >= 1, topics["best_program"], "unnamed")
 topics["stable"] = topics["seed_reproducibility_r"] >= 0.8
 theta = np.full((adata.n_obs, best_k), np.nan)
@@ -156,7 +158,6 @@ for k, ax in enumerate(axes.ravel()):
     sc_ = ax.scatter(xy[:, 0], xy[:, 1], c=theta[:, k], s=2, cmap="magma", vmin=0, vmax=1, linewidths=0, rasterized=True)
     ax.invert_yaxis(); ax.set_aspect("equal"); ax.axis("off")
     ax.set_title(labels[k], fontsize=10)
-
 fig.colorbar(sc_, ax=axes.ravel().tolist(), shrink=0.6, label="Topic proportion")
 fig.savefig(FIG / "10_topic_spatial.png", dpi=150, bbox_inches="tight")
 plt.show()
@@ -178,8 +179,8 @@ plt.show()
 
 # %% [markdown]
 # ## 6 · Reference-based deconvolution (when a reference is supplied)
-
-# Put one AnnData file in `data/reference/` (e.g. a human bone marrow or subchondral bone scRNA-seq atlas), with **raw counts** in `layers['counts']` or `X`, gene symbols as `var_names`, and cell types in the `obs` column named below. Each bin's counts are smoothed over one ring of grid neighbours within its compartment (to reduce sampling noise), turned into gene frequencies and decomposed by NNLS on the reference's per-cell-type mean profiles over the shared genes. Without a reference this section is skipped and says so
+#
+# Put one AnnData file in `data/reference/` (e.g. a human bone marrow or subchondral bone scRNA-seq atlas), with **raw counts** in `layers['counts']` or `X`, gene symbols as `var_names`, and cell types in the `obs` column named below. Each bin's counts are smoothed over one ring of grid neighbours within its compartment (to reduce sampling noise), turned into gene frequencies and decomposed by NNLS on the reference's per-cell-type mean profiles over the shared genes. Without a reference this section is skipped and says so.
 
 # %%
 REFERENCE_CELLTYPE_COL = "cell_type"
@@ -220,3 +221,14 @@ for name in ("10_topic_selection.csv", "10_topics.csv", "10_topic_proportions.cs
 assert np.allclose(np.nansum(theta[has_train], axis=1), 1, atol=1e-6)
 print("PASS — 10_deconvolution completed")
 print("Topics:", dict(zip(topics["topic"], topics["name"])))
+
+# %% [markdown]
+# ## Completion: Spatial Transcriptomics Analysis
+#
+# The spatial transcriptomics analysis pipeline is complete, covering data preprocessing, spatial domain identification, marker analysis, biological annotation, robustness checks, cross-section replication, and deconvolution.
+#
+# The resulting spatial domains, gene programs, and estimated cellular compositions provide a framework for exploring the spatial organization of subchondral bone and marrow.
+#
+# All biological annotations and cell-type-like components remain exploratory and require further independent validation.
+#
+# **Final outputs**: Processed AnnData files, analysis summary tables, and figures in the `results/` directory.

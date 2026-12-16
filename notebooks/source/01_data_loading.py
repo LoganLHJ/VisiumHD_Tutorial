@@ -14,24 +14,25 @@
 
 # %% [markdown]
 # # 01 · Data Loading
-# **Goal**: Load raw gene expression data, align spatial coordinates, inspect the tissue image, and save the data as an AnnData file for downstream analysis
-
+# **Goal**: Load raw gene expression data, align spatial coordinates, inspect the tissue image, and save the data as an AnnData file for downstream analysis.
+#
 # **Dataset**: GEO GSM9936742 / HD-02 · Human femoral head · Visium HD (56 µm spatial bins)
-
+#
+#
 # ## Input Data
 # This notebook uses three files from GEO GSM9936742:
-
+#
 # | Input file | Description |
 # |---|---|
 # | `GSM9936742_HD-02_filtered_feature_bc_matrix.h5` | Gene expression count matrix (HDF5) |
 # | `GSM9936742_HD-02_tissue_positions.parquet` | Spatial coordinates of each bin (Parquet) |
 # | `GSM9936742_HD-02_tissue_hires_image.png` | High-resolution tissue image (PNG) |
-
-# All files are located in the `data/` directory. The HDF5 and Parquet files are required; the PNG is used as a reference
-
+#
+# All files are located in the `data/` directory. The HDF5 and Parquet files are required; the PNG is used as a reference.
+#
 # **Output**: results/adata/01_raw.h5ad
-
-# **Note**: Raw counts are preserved without QC filtering or normalization. Tissue-image registration is not validated in this step
+#
+# **Note**: Raw counts are preserved without QC filtering or normalization. Tissue-image registration is not validated in this step.
 
 # %% [markdown]
 # ## 1 · Imports and project paths
@@ -48,12 +49,10 @@ from scipy import sparse
 
 
 def setup_paths(prefix="GSM9936742_HD-02"):
-
-    # Find the project root and validate the three expected input files
+    
     root = Path.cwd().resolve()
     if not (root / "data").is_dir() and (root.parent / "data").is_dir():
         root = root.parent
-
     if not (root / "data").is_dir():
         raise FileNotFoundError(
             "Cannot find data/. Start JupyterLab from the project root or notebooks/."
@@ -68,7 +67,6 @@ def setup_paths(prefix="GSM9936742_HD-02"):
     for name in ("H5", "POSITIONS", "IMAGE"):
         if not paths[name].is_file():
             raise FileNotFoundError(f"Required input not found: {paths[name]}")
-        
     return root, paths
 
 
@@ -86,8 +84,8 @@ print("All three input files found.")
 
 # %% [markdown]
 # ## 2 · Load the raw 10x count matrix
-
-# Load the raw gene expression matrix from the 10x HDF5 file and check the number of spatial bins and genes
+#
+# Load the raw gene expression matrix from the 10x HDF5 file and check the number of spatial bins and genes.
 
 # %%
 def load_count_matrix(h5_path):
@@ -98,7 +96,6 @@ def load_count_matrix(h5_path):
     assert adata.obs_names.is_unique, "Count matrix barcodes are not unique"
     assert adata.var_names.is_unique, "Gene names must be unique"
     assert sparse.issparse(adata.X), "Expected a sparse count matrix"
-
     return adata
 
 adata = load_count_matrix(H5)
@@ -108,16 +105,14 @@ print("Nonzero count entries:", adata.X.nnz)
 print("Sparse format:", adata.X.getformat())
 print("First barcodes:", adata.obs_names[:3].tolist())
 
-
 # %% [markdown]
 # ## 3 · Read and align spatial coordinates
-
-# Load spatial coordinates from the Parquet file and match them to the gene expression data to identify the location of each spatial bin in the tissue
+#
+# Load spatial coordinates from the Parquet file and match them to the gene expression data to identify the location of each spatial bin in the tissue.
 
 # %%
 def align_spatial_positions(adata, positions_path):
-
-    # Match coordinates by barcode, preserving the matrix barcode order
+    
     pos = pd.read_parquet(positions_path)
     required_columns = [
         "barcode", "in_tissue", "array_row", "array_col",
@@ -148,12 +143,12 @@ def align_spatial_positions(adata, positions_path):
 
     xy = aligned[
         ["pxl_col_in_fullres", "pxl_row_in_fullres"]
+
     ].to_numpy(dtype=np.float64)
     if not np.isfinite(xy).all():
         raise ValueError("Spatial coordinates contain NaN or infinite values")
     
     adata.obsm["spatial"] = xy
-
     return aligned, xy
 
 aligned, xy = align_spatial_positions(adata, POSITIONS)
@@ -165,16 +160,14 @@ print(adata.obs.head())
 
 # %% [markdown]
 # ## 4 · Inspect the supplied hires tissue image
-
-# Load the tissue image and inspect its dimensions to understand the image data provided for spatial analysis
+#
+# Load the tissue image and inspect its dimensions to understand the image data provided for spatial analysis.
 
 # %%
 def inspect_hires_image(image_path):
     # Inspect image dimensions without assuming fullres-to-hires scaling
     with Image.open(image_path) as img:
-
         return img.size[0], img.size[1], img.mode
-
 
 image_width, image_height, image_mode = inspect_hires_image(IMAGE)
 print("Hires image dimensions (width, height):", (image_width, image_height))
@@ -186,16 +179,16 @@ print("Image-to-coordinate alignment: checked in Step 02 (grid fit + histology a
 
 # %% [markdown]
 # ## 5 · Validate and save the AnnData object
-
-# Validate the gene expression data and spatial coordinates, then save them as an AnnData file for use in subsequent analysis steps
+#
+# Validate the gene expression data and spatial coordinates, then save them as an AnnData file for use in subsequent analysis steps.
 
 # %%
-# Shape of GSM9936742 HD-02 at 56 um. Set to None to run another dataset
+# Shape of GSM9936742 HD-02 at 56 um. Set to None to run another dataset.
 EXPECTED_SHAPE = (14400, 18085)
 
 def validate_and_save_raw(adata, aligned, root, image_path, output_path,
                           prefix, image_width, image_height):
-    # Validate the raw data and save it with spatial metadata
+    
     if EXPECTED_SHAPE is not None:
         assert adata.shape == EXPECTED_SHAPE, f"Unexpected dataset shape: {adata.shape}"
     assert adata.obsm["spatial"].shape == (adata.n_obs, 2)
@@ -225,12 +218,12 @@ print("File size (MiB):", round(saved_path.stat().st_size / (1024**2), 2))
 
 # %% [markdown]
 # ## 6 · Reload test (pipeline handoff)
-
-# Reload the saved AnnData file and verify that the gene expression data and spatial coordinates are correctly preserved for the next analysis step
+#
+# Reload the saved AnnData file and verify that the gene expression data and spatial coordinates are correctly preserved for the next analysis step.
 
 # %%
 def verify_saved_anndata(output_path, original_adata):
-    # Reload the saved file and verify the next notebook can use it
+    
     check = sc.read_h5ad(output_path)
     assert check.shape == original_adata.shape
     assert check.obs_names.equals(original_adata.obs_names)
@@ -251,9 +244,9 @@ print("Output:", OUTPUT.relative_to(ROOT))
 
 # %% [markdown]
 # ### Next: 02. Quality Control
-
-# In `02_quality_control.ipynb`, we will calculate and visualize quality control (QC) metrics to assess the quality of the spatial transcriptomics data
-
+#
+# In `02_quality_control.ipynb`, we will calculate and visualize quality control (QC) metrics to assess the quality of the spatial transcriptomics data.
+#
 # **Input**: results/adata/01_raw.h5ad
-
+#
 # **Note**: QC filtering is not applied in this tutorial.
