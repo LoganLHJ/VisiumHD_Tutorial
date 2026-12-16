@@ -1,10 +1,28 @@
-# Visium HD Spatial Transcriptomics Tutorial
+# Visium HD Case Study: Subchondral Bone at 56 µm
+
+*A reproducible, statistically careful workflow for shallow, depth-structured spatial bins*
 
 [![CI](https://github.com/LoganLHJ/VisiumHD_Tutorial/actions/workflows/ci.yml/badge.svg)](https://github.com/LoganLHJ/VisiumHD_Tutorial/actions/workflows/ci.yml)
 
 A reproducible Scanpy/Squidpy workflow for human subchondral bone (Visium HD, 56-µm bins), using GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703). The main analysis uses section HD-02 ([GSM9936742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9936742)); HD-01, HD-03 and HD-04 are used to test replication.
 
 > Exploratory, bin-level analysis of tissue domains. It does not identify single cells. Not for clinical use.
+
+## Who this is for
+
+**Level: intermediate.** You know Python and the basics of Scanpy (normalization, PCA, clustering) and want to learn how to analyse spatial bins that are **shallow and whose depth follows the tissue**, without fooling yourself. The case is human osteoarthritic subchondral bone, where mineralized bone holds little RNA, so depth is biology, not noise.
+
+What you will learn, step by step:
+
+- why low depth here is a tissue compartment, and how to define compartments from the H&E image instead of from depth;
+- how to keep normalization from tracking depth (Pearson residuals) and check that it worked;
+- how to avoid double dipping (count splitting; NB data thinning) and test markers on held-out counts;
+- how to test spatially dependent bins (block pseudobulk, cluster-robust test) and **calibrate the test under a null**;
+- how to report only domains that reproduce (count splits, Jaccard, consensus, other methods);
+- how to deconvolve mixed bins with a topic model whose size is chosen on held-out data;
+- how to check whether a result replicates in other sections.
+
+**Not covered.** This is not a general Visium HD walkthrough. Only the submitters' 56-µm bins are public for this dataset, so the repository does not show the standard Space Ranger `binned_outputs` (2/8/16 µm), choosing a bin size, nucleus or cell segmentation, or SpatialData. For those, start from the [Space Ranger documentation](https://www.10xgenomics.com/support/software/space-ranger), the [scverse SpatialData](https://spatialdata.scverse.org) and [Squidpy](https://squidpy.readthedocs.io) tutorials, and [bin2cell](https://github.com/Teichlab/bin2cell) for cell-level Visium HD. Several steps are specific to bone (H&E bone segmentation, bone/marrow contrasts); the reasoning transfers, the code needs adapting.
 
 **Tested on** macOS (Apple Silicon) and Linux, Python 3.11. CI runs the unit tests and the full pipeline on HD-02 on every push.
 
@@ -30,17 +48,17 @@ To work step by step instead, run `jupyter lab` and execute `notebooks/01` to `1
 
 ## Input data
 
-Put the files in `data/` with these exact names. The HD-02 files are required (and included). Everything else is optional; a step that needs a missing file records why it skipped and the pipeline still passes.
+The count matrix, positions and H&E image of all four sections are **included in `data/`** (public GEO data, about 56 MB; see *Data and citation*). Everything else is optional; a step that needs a missing file records why it skipped and the pipeline still passes.
 
 | File(s) | Used by | Where to get it |
 | --- | --- | --- |
-| `GSM9936742_HD-02_filtered_feature_bc_matrix.h5`, `_tissue_positions.parquet`, `_tissue_hires_image.png` | all steps | GEO GSM9936742 (in the repo) |
-| The same three files for `GSM9936741_HD-01`, `GSM9936743_HD-03`, `GSM9936744_HD-04` | Step 09 (replication) | GEO sample pages |
+| `GSM9936742_HD-02_filtered_feature_bc_matrix.h5`, `_tissue_positions.parquet`, `_tissue_hires_image.png` | all steps | included (GEO GSM9936742) |
+| The same three files for `GSM9936741_HD-01`, `GSM9936743_HD-03`, `GSM9936744_HD-04` | Step 09 (replication) | included (GEO sample pages) |
 | `GSM9936742_HD-02_scalefactors_json.json(.gz)` | Step 02 (registration check) | GEO GSM9936742 |
 | `annotations/HD-02_bone_annotation.csv` | Step 02 (segmentation accuracy) | your labels, made with `scripts/make_annotation_tool.py` |
 | `reference/<name>.h5ad` (scRNA-seq, raw counts, `obs['cell_type']`) | Step 10 (reference-based deconvolution) | e.g. a bone marrow / bone atlas |
 
-GEO serves the `.parquet`, `.png` and `.json` files gzipped: decompress the first two; the JSON may stay `.gz`. Leave `.h5` files as they are.
+If you download files from GEO yourself: GEO serves the `.parquet`, `.png` and `.json` files gzipped; decompress the first two (the JSON may stay `.gz`) and leave `.h5` files as they are.
 
 ## Workflow
 
@@ -130,5 +148,13 @@ Against the other marrow only, no single gene reaches the 2-fold marker rule in 
 | `No such file or directory` (input) | Check the file names in `data/` |
 | `OUT OF SYNC` in CI | Run `jupytext --sync notebooks/*.ipynb` and commit both files |
 | A later notebook fails on its own | Run the earlier notebooks first |
+
+## Data and citation
+
+The data are from NCBI GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703), *Spatial transcriptomics reveals microenvironmental heterogeneity in osteoarthritic subchondral bone* (Lin W, Xiao X, Sherman W, Sanchez F, Qiu C, Luo Z, Tian Q, Shen H, Deng H; Tulane University), samples GSM9936741–GSM9936744. They are redistributed in `data/` for convenience. **If you use the data, cite the GEO series and the authors' publication** (not yet listed on GEO at the time of writing); this repository's analyses are not the authors' own.
+
+## Licence
+
+Code, notebooks and documentation: [MIT](LICENSE). The files in `data/` are not covered by this licence; they remain under the terms of their source (NCBI GEO).
 
 References: Lause et al. 2021 *Genome Biol* 22:258 · Neufeld et al. 2024 *Biostatistics* 25:270 · Neufeld, Dharamshi, Gao & Witten 2024 *JMLR* 25:57 (data thinning) · Hennig 2007 *Comput Stat Data Anal* 52:258 · Monti et al. 2003 *Mach Learn* 52:91 · Singhal et al. 2024 *Nat Genet* 56:431 (BANKSY) · Miller et al. 2022 *Nat Commun* 13:2339 (STdeconvolve) · Ruifrok & Johnston 2001 *Anal Quant Cytol Histol* 23:291
