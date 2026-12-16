@@ -14,16 +14,16 @@
 
 # %% [markdown]
 # # 02 · Quality Control and Tissue Compartments
-#
-# **Goal**: Calculate QC metrics, then label every bin as mineralised bone or marrow **from the H&E image**, and check that label against sequencing depth.
-#
+
+# **Goal**: Calculate QC metrics, then label every bin as mineralised bone or marrow **from the H&E image**, and check that label against sequencing depth
+
 # **Input**: results/adata/01_raw.h5ad
-#
+
 # **Output**: results/adata/02_qc.h5ad, QC and segmentation figures, summary tables
-#
-# **Why the label comes from the image.** Bins on trabecular bone carry little RNA. If "bone" were defined by low depth, "bone has little RNA" would be true by definition and nothing about bone could be tested. Here the label is taken from the image alone; depth is used only to check it.
-#
-# **Note**: QC filtering is not applied; no bins are removed.
+
+# **Why the label comes from the image.** Bins on trabecular bone carry little RNA. If "bone" were defined by low depth, "bone has little RNA" would be true by definition and nothing about bone could be tested. Here the label is taken from the image alone; depth is used only to check it
+
+# **Note**: QC filtering is not applied; no bins are removed
 
 # %% [markdown]
 # ## 1 · Imports and project paths
@@ -41,22 +41,25 @@ from PIL import Image
 
 
 def setup_qc_paths():
-    """Locate the repository and prepare QC output directories."""
+    # Locate the repository and prepare QC output directories
     here = Path.cwd().resolve()
     root = next((p for p in [here, *here.parents]
                  if (p / "data").is_dir() and (p / "results").is_dir()), None)
+    
     if root is None:
         raise FileNotFoundError("Run from the project root or notebooks/ directory")
+    
     input_path = root / "results/adata/01_raw.h5ad"
     output_path = root / "results/adata/02_qc.h5ad"
     figure_dir = root / "results/figures"
     table_dir = root / "results/tables"
     for folder in (output_path.parent, figure_dir, table_dir):
         folder.mkdir(parents=True, exist_ok=True)
+
     if not input_path.is_file():
         raise FileNotFoundError(f"Missing input: {input_path}. Run 01_data_loading first.")
+    
     return root, input_path, output_path, figure_dir, table_dir
-
 
 ROOT, INPUT, OUT, FIG, TAB = setup_qc_paths()
 print("Python:", sys.executable)
@@ -65,15 +68,15 @@ print("Project:", ROOT)
 sys.path.insert(0, str(ROOT / "src"))
 from visium_methods import fit_grid_basis, segment_bone_matrix, bin_area_fraction, label_compartments, failed_capture_blocks
 
-
 # %% [markdown]
 # ## 2 · Load and validate raw counts
-#
-# Load the raw AnnData file from Step 1 and verify that the gene expression data and spatial coordinates are valid before calculating QC metrics.
+
+# Load the raw AnnData file from Step 1 and verify that the gene expression data and spatial coordinates are valid before calculating QC metrics
 
 # %%
 def load_and_validate_raw(input_path):
-    """Read the previous notebook's sparse raw counts and spatial metadata."""
+
+    # Read the previous notebook's sparse raw counts and spatial metadata
     adata = sc.read_h5ad(input_path)
     assert sparse.issparse(adata.X), "Expected sparse raw counts"
     assert adata.obs_names.is_unique and adata.var_names.is_unique
@@ -82,22 +85,22 @@ def load_and_validate_raw(input_path):
     assert np.isfinite(adata.obsm["spatial"]).all()
     assert adata.X.data.size == 0 or np.isfinite(adata.X.data).all()
     assert adata.X.data.size == 0 or (adata.X.data >= 0).all()
-    return adata
 
+    return adata
 
 adata = load_and_validate_raw(INPUT)
 print(adata)
 print("Tissue flags:", adata.obs["in_tissue"].value_counts(dropna=False).to_dict())
 
-
 # %% [markdown]
 # ## 3 · Calculate per-bin QC metrics
-#
-# Calculate quality control (QC) metrics for each spatial bin, including total gene counts, the number of detected genes, and the percentage of mitochondrial (MT) gene expression.
+
+# Calculate quality control (QC) metrics for each spatial bin, including total gene counts, the number of detected genes, and the percentage of mitochondrial (MT) gene expression
 
 # %%
 def calculate_bin_qc(adata):
-    """Calculate per-bin QC metrics; report missing MT genes as NaN."""
+
+    # Calculate per-bin QC metrics; report missing MT genes as NaN
     adata.var["mt"] = adata.var_names.str.upper().str.startswith("MT-")
     n_mt = int(adata.var["mt"].sum())
     sc.pp.calculate_qc_metrics(
@@ -106,9 +109,10 @@ def calculate_bin_qc(adata):
     )
     if not n_mt:
         adata.obs["pct_counts_mt"] = np.nan
-    cols = ["total_counts", "n_genes_by_counts", "pct_counts_mt"]
-    return n_mt, cols
 
+    cols = ["total_counts", "n_genes_by_counts", "pct_counts_mt"]
+
+    return n_mt, cols
 
 n_mt, cols = calculate_bin_qc(adata)
 print("Mitochondrial genes detected:", n_mt)
@@ -116,21 +120,25 @@ print(adata.obs[cols].describe(percentiles=[.01, .05, .25, .5, .75, .95, .99]).r
 
 # %% [markdown]
 # ## 4 · Segment bone matrix in the H&E image
-#
-# 1. **Grid geometry.** The bin centres are fitted as `origin + row·a + col·b`. A residual well below one pixel shows the bins form a regular grid in image coordinates (scale 1), so each bin's square footprint can be drawn on the image.
-# 2. **Pixel segmentation.** Colour deconvolution separates the eosin stain. Mineralised matrix is strongly eosinophilic and the eosin histogram is bimodal, so Otsu's threshold splits matrix from marrow. Small objects (scattered red cells, also eosinophilic) are removed and small holes (osteocyte lacunae) filled.
-# 3. **Per-bin bone fraction.** The share of each bin's footprint covered by matrix is stored in `obs['bone_fraction']`. A bin is `bone` when at least half of it is matrix. Bins with 20–80% matrix are flagged `boundary_bin`: at 56 µm many bins straddle a trabecular edge.
-#
-# The label does not use counts, so it is identical in every count split and independent of the held-out counts used for marker tests.
-#
-# 4. **Failed-capture blocks.** Low depth is normal for bone, but a whole region with almost no RNA in *every* tissue type points to a technical failure of capture (e.g. a permeabilisation defect). Each bin's depth is divided by the median depth of its own compartment; an 8 × 8-bin block whose median ratio is below 0.25 is flagged `capture_failed` and removed in Section 7. Comparing within tissue type keeps bone-rich blocks, shallow for biological reasons, from being flagged. (HD-02: no bins flagged; in HD-04 the rule removes the lower part of the capture area.)
+
+# 1. **Grid geometry.** The bin centres are fitted as `origin + row·a + col·b`. A residual well below one pixel shows the bins form a regular grid in image coordinates (scale 1), so each bin's square footprint can be drawn on the image
+
+# 2. **Pixel segmentation.** Colour deconvolution separates the eosin stain. Mineralised matrix is strongly eosinophilic and the eosin histogram is bimodal, so Otsu's threshold splits matrix from marrow. Small objects (scattered red cells, also eosinophilic) are removed and small holes (osteocyte lacunae) filled
+
+# 3. **Per-bin bone fraction.** The share of each bin's footprint covered by matrix is stored in `obs['bone_fraction']`. A bin is `bone` when at least half of it is matrix. Bins with 20–80% matrix are flagged `boundary_bin`: at 56 µm many bins straddle a trabecular edge
+
+# The label does not use counts, so it is identical in every count split and independent of the held-out counts used for marker tests
+
+# 4. **Failed-capture blocks.** Low depth is normal for bone, but a whole region with almost no RNA in *every* tissue type points to a technical failure of capture (e.g. a permeabilisation defect). Each bin's depth is divided by the median depth of its own compartment; an 8 × 8-bin block whose median ratio is below 0.25 is flagged `capture_failed` and removed in Section 
+
+# 7. Comparing within tissue type keeps bone-rich blocks, shallow for biological reasons, from being flagged (HD-02: no bins flagged; in HD-04 the rule removes the lower part of the capture area)
 
 # %%
 BONE_FRACTION_THRESHOLD = 0.5   # bin is "bone" when >= half of its footprint is matrix
 BIN_SIZE_UM = 56
 
-
 def label_compartments_from_histology(adata, root, threshold=BONE_FRACTION_THRESHOLD):
+
     rgb = np.asarray(Image.open(root / adata.uns["hires_image_relative_path"]).convert("RGB"))
     rows = adata.obs["array_row"].to_numpy()
     cols = adata.obs["array_col"].to_numpy()
@@ -156,8 +164,8 @@ def label_compartments_from_histology(adata, root, threshold=BONE_FRACTION_THRES
         "um_per_px": BIN_SIZE_UM / step_px,
         "matrix_pixel_fraction": float(mask.mean()),
     }
-    return rgb, mask
 
+    return rgb, mask
 
 rgb, bone_mask = label_compartments_from_histology(adata, ROOT)
 adata.obs["capture_failed"] = failed_capture_blocks(adata.obs["total_counts"].to_numpy(),
@@ -172,13 +180,12 @@ print("Bins in failed-capture blocks (removed in Section 7):", int(adata.obs["ca
 
 # %% [markdown]
 # ## 5 · Cross-check the histology label against sequencing depth
-#
-# If the segmentation is right, bins covered by matrix should carry little RNA. Depth is compared with the histology label in two ways: the Spearman correlation of bone fraction with log depth, and agreement with a depth-only label (two-component Gaussian mixture on log10 UMI) measured by Cohen's κ. The pipeline stops if either check fails, because every later step depends on this label.
+
+# If the segmentation is right, bins covered by matrix should carry little RNA. Depth is compared with the histology label in two ways: the Spearman correlation of bone fraction with log depth, and agreement with a depth-only label (two-component Gaussian mixture on log10 UMI) measured by Cohen's κ. The pipeline stops if either check fails, because every later step depends on this label
 
 # %%
 from scipy.stats import spearmanr
 from sklearn.metrics import cohen_kappa_score
-
 
 def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
     ok = ~adata.obs["capture_failed"].to_numpy()   # failed-capture blocks are not evidence about the label
@@ -223,8 +230,8 @@ def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
     fig.tight_layout()
     fig.savefig(figure_dir / "02_compartment_vs_histology.png", dpi=130)
     plt.show()
-    return summary
 
+    return summary
 
 depth_check = cross_check_with_depth(adata, rgb, bone_mask, FIG, TAB)
 print(depth_check.round(3).T.to_string(header=False))
@@ -234,12 +241,12 @@ assert depth_check["cohen_kappa"].iloc[0] > 0.4, "Histology and depth labels dis
 
 # %% [markdown]
 # ## 5b · Validate the segmentation and the registration (when the files are present)
-#
-# Two checks need files that are not part of the core input. Each is skipped, with the reason printed and saved, when its file is missing.
-#
-# **Accuracy against manual labels.** `scripts/make_annotation_tool.py` draws a fixed, blinded sample of 200 bins (150 at random, 50 at trabecular edges) and builds a labelling page. A person labels each bin by eye as bone, marrow, mixed or unsure; the CSV goes to `data/annotations/<section>_bone_annotation.csv`. Accuracy and Cohen's κ are computed on bins labelled bone or marrow, separately for the random stratum (an unbiased estimate for the section) and the edge stratum (the hard cases), with Wilson 95% intervals.
-#
-# **Registration against `scalefactors_json`.** Space Ranger records `microns_per_pixel` (full-resolution image) and `tissue_hires_scalef` (full-resolution → hires image). A 56-µm bin should therefore be `56 / microns_per_pixel` pixels apart in full-resolution coordinates, or that times `tissue_hires_scalef` in hires coordinates. Comparing the fitted bin spacing with both tells which pixel space the positions are in, and so whether drawing them on the hires image at scale 1 (as this pipeline does) is right.
+
+# Two checks need files that are not part of the core input. Each is skipped, with the reason printed and saved, when its file is missing
+
+# **Accuracy against manual labels.** `scripts/make_annotation_tool.py` draws a fixed, blinded sample of 200 bins (150 at random, 50 at trabecular edges) and builds a labelling page. A person labels each bin by eye as bone, marrow, mixed or unsure; the CSV goes to `data/annotations/<section>_bone_annotation.csv`. Accuracy and Cohen's κ are computed on bins labelled bone or marrow, separately for the random stratum (an unbiased estimate for the section) and the edge stratum (the hard cases), with Wilson 95% intervals
+
+# **Registration against `scalefactors_json`.** Space Ranger records `microns_per_pixel` (full-resolution image) and `tissue_hires_scalef` (full-resolution → hires image). A 56-µm bin should therefore be `56 / microns_per_pixel` pixels apart in full-resolution coordinates, or that times `tissue_hires_scalef` in hires coordinates. Comparing the fitted bin spacing with both tells which pixel space the positions are in, and so whether drawing them on the hires image at scale 1 (as this pipeline does) is right
 
 # %%
 import gzip
@@ -254,13 +261,16 @@ def section_prefix(adata):
 def wilson(k, n, z=1.96):
     if n == 0:
         return (np.nan, np.nan)
+    
     p = k / n
     centre = (p + z * z / (2 * n)) / (1 + z * z / n)
     half = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+
     return (centre - half, centre + half)
 
 
 def segmentation_accuracy(adata, root, table_dir):
+
     section = section_prefix(adata).split("_", 1)[1]
     ann_path = root / "data/annotations" / f"{section}_bone_annotation.csv"
     sample_path = root / "data/annotations" / f"{section}_annotation_sample.csv"
@@ -269,6 +279,7 @@ def segmentation_accuracy(adata, root, table_dir):
         pd.DataFrame([{"stratum": "none", "status": msg}]).to_csv(table_dir / "02_segmentation_accuracy.csv", index=False)
         print("Segmentation accuracy", msg)
         return None
+    
     ann = pd.read_csv(ann_path).merge(pd.read_csv(sample_path), on="barcode", how="inner")
     ann = ann[ann["barcode"].isin(adata.obs_names)]
     ann["bone_fraction"] = adata.obs.loc[ann["barcode"], "bone_fraction"].to_numpy()
@@ -288,13 +299,16 @@ def segmentation_accuracy(adata, root, table_dir):
                      "cohen_kappa": cohen_kappa_score(clear["label"], clear["predicted"]) if n and clear["label"].nunique() > 1 else np.nan,
                      "median_bone_fraction_of_mixed": float(sub.loc[sub["label"] == "mixed", "bone_fraction"].median())
                      if (sub["label"] == "mixed").any() else np.nan})
+        
     table = pd.DataFrame(rows)
     table.to_csv(table_dir / "02_segmentation_accuracy.csv", index=False)
     print(table.round(3).to_string(index=False))
+
     return table
 
 
 def registration_check(adata, root, table_dir, bin_um=BIN_SIZE_UM):
+
     prefix = section_prefix(adata)
     candidates = [root / "data" / f"{prefix}_scalefactors_json.json", root / "data" / f"{prefix}_scalefactors_json.json.gz"]
     path = next((p for p in candidates if p.exists()), None)
@@ -304,6 +318,7 @@ def registration_check(adata, root, table_dir, bin_um=BIN_SIZE_UM):
         pd.DataFrame([{"status": msg}]).to_csv(table_dir / "02_registration_check.csv", index=False)
         print("Registration check", msg)
         return None
+    
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt") as fh:
         sf = json.load(fh)
@@ -323,33 +338,38 @@ def registration_check(adata, root, table_dir, bin_um=BIN_SIZE_UM):
     }])
     table.to_csv(table_dir / "02_registration_check.csv", index=False)
     print(table.round(4).T.to_string(header=False))
+    
     if space != "hires image pixels":
         print("WARNING: positions are not in hires-image pixel space; the image overlay and bone fractions need rescaling.")
-    return table
 
+    return table
 
 accuracy = segmentation_accuracy(adata, ROOT, TAB)
 registration = registration_check(adata, ROOT, TAB)
 
-
 # %% [markdown]
 # ## 6 · QC visualizations
-#
+
 # Visualize the distributions of QC metrics, examine the relationship between total counts and detected genes, and explore their spatial patterns across tissue bins.
 
 # %%
 def plot_qc_distributions(adata, columns, figure_dir):
-    """Plot per-bin QC distributions and counts-vs-genes relationship."""
+
+    # Plot per-bin QC distributions and counts-vs-genes relationship
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     labels = ["Total UMI counts / bin", "Detected genes / bin", "Mitochondrial counts (%)"]
     for ax, col, label in zip(axes, columns, labels):
+
         vals = adata.obs[col].dropna().to_numpy()
         if len(vals):
             ax.hist(vals, bins=60)
+
         else:
             ax.text(.5, .5, "Not available", ha="center", va="center", transform=ax.transAxes)
+
         ax.set_xlabel(label)
         ax.set_ylabel("Bins")
+
     fig.tight_layout()
     fig.savefig(figure_dir / "02_qc_distributions.png", dpi=180, bbox_inches="tight")
     plt.show()
@@ -361,13 +381,12 @@ def plot_qc_distributions(adata, columns, figure_dir):
     fig.savefig(figure_dir / "02_qc_counts_vs_genes.png", dpi=180, bbox_inches="tight")
     plt.show()
 
-
 plot_qc_distributions(adata, cols, FIG)
-
 
 # %%
 def plot_spatial_qc(adata, figure_dir):
-    """Show QC values at full-resolution coordinates, without image overlay."""
+
+    # Show QC values at full-resolution coordinates, without image overlay
     xy = adata.obsm["spatial"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, col in zip(axes, ["total_counts", "n_genes_by_counts"]):
@@ -379,31 +398,30 @@ def plot_spatial_qc(adata, figure_dir):
         ax.set_aspect("equal", adjustable="box")
         ax.set(xlabel="Fullres pixel X", ylabel="Fullres pixel Y", title=f"log1p({col})")
         fig.colorbar(dots, ax=ax, shrink=.8)
+
     fig.tight_layout()
     fig.savefig(figure_dir / "02_qc_spatial_coordinates_only.png", dpi=180, bbox_inches="tight")
     plt.show()
-
 
 plot_spatial_qc(adata, FIG)
 
 # %% [markdown]
 # ## 7 · Filtering configuration
-#
-# Configure optional QC filtering criteria based on total counts, detected genes, and mitochondrial gene percentage. By default, filtering is disabled, and all spatial bins are retained.
+
+# Configure optional QC filtering criteria based on total counts, detected genes, and mitochondrial gene percentage. By default, filtering is disabled, and all spatial bins are retained
 
 # %%
-# Adjustable QC policy — intentionally no filtering by default.
+# Adjustable QC policy — intentionally no filtering by default
 APPLY_FILTERS = False
 MIN_COUNTS = 100
 MIN_GENES = 50
 MAX_PCT_MT = 25.0
 REQUIRE_IN_TISSUE = False
 
-
 def apply_optional_qc_filters(adata, n_mt, apply_filters=False,
                               min_counts=100, min_genes=50,
                               max_pct_mt=25.0, require_in_tissue=False):
-    """Return filtered data and a report; by default retain every bin."""
+    # Return filtered data and a report; by default retain every bin
     keep = ~adata.obs["capture_failed"].to_numpy()   # always removed: no usable RNA (Section 4)
     if apply_filters:
         keep &= adata.obs["total_counts"].to_numpy() >= min_counts
@@ -425,6 +443,7 @@ def apply_optional_qc_filters(adata, n_mt, apply_filters=False,
         "require_in_tissue": require_in_tissue if apply_filters else "not_applied",
         "mitochondrial_genes_found": n_mt,
     }])
+
     assert keep.any(), "No bins remain; review thresholds"
     filtered = adata[keep].copy()
     filtered.uns["qc_filter_policy"] = {
@@ -435,25 +454,25 @@ def apply_optional_qc_filters(adata, n_mt, apply_filters=False,
         "require_in_tissue": bool(require_in_tissue),
         "mitochondrial_genes_found": int(n_mt),
     }
-    return filtered, report
 
+    return filtered, report
 
 adata_qc, report = apply_optional_qc_filters(
     adata, n_mt, apply_filters=APPLY_FILTERS,
     min_counts=MIN_COUNTS, min_genes=MIN_GENES,
     max_pct_mt=MAX_PCT_MT, require_in_tissue=REQUIRE_IN_TISSUE,
 )
-print(report.to_string(index=False))
 
+print(report.to_string(index=False))
 
 # %% [markdown]
 # ## 8 · Save outputs and verify reload
-#
-# Save the QC metrics, filtering report, and updated AnnData file, then reload the saved data to verify its integrity for the next analysis step.
+
+# Save the QC metrics, filtering report, and updated AnnData file, then reload the saved data to verify its integrity for the next analysis step
 
 # %%
 def save_and_verify_qc(adata, adata_qc, report, columns, table_dir, output_path):
-    """Save the QC reports and raw-count AnnData, then verify reload."""
+    # Save the QC reports and raw-count AnnData, then verify reload
     adata.obs[columns + ["in_tissue", "compartment", "bone_fraction", "boundary_bin", "capture_failed", "compartment_depth"]].to_csv(
         table_dir / "02_qc_metrics_all_bins.csv", index_label="barcode"
     )
@@ -466,8 +485,8 @@ def save_and_verify_qc(adata, adata_qc, report, columns, table_dir, output_path)
     assert sparse.issparse(check.X)
     assert "total_counts" in check.obs and "n_genes_by_counts" in check.obs
     assert "compartment" in check.obs and "bone_fraction" in check.obs
-    return check
 
+    return check
 
 check = save_and_verify_qc(adata, adata_qc, report, cols, TAB, OUT)
 print("PASS — 02_quality_control completed")
@@ -477,6 +496,6 @@ print("Filters applied:", APPLY_FILTERS)
 
 # %% [markdown]
 # ### Next: 03. Normalization
-# In `03_normalization.ipynb`, counts are split into training and test halves and a Pearson-residual PCA is built from the training half.
-#
+# In `03_normalization.ipynb`, counts are split into training and test halves and a Pearson-residual PCA is built from the training half
+
 # **Input**: results/adata/02_qc.h5ad
