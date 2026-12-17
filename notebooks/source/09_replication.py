@@ -32,7 +32,7 @@
 # **Logic**
 #
 # 1. **Same code, same parameters.** Each section goes through the Step 02–04 functions (`src/section_pipeline.py`) with HD-02's resolution, PCs and smoothing: H&E segmentation → removal of failed-capture blocks → count split → Pearson-residual PCA → compartment-aware smoothing → Leiden → per-domain stability across 5 count splits. A section is skipped, with the reason recorded, if its bin size differs from 56 µm, its bin footprints fall outside its H&E image, more than half its bins are in failed-capture blocks, or its histology label fails the Step 02 depth checks.
-# 2. **Domain matching.** For each section, pooled log2 CPM per domain is computed on the held-out half, over a fixed gene set (the 50 most enriched genes of each interpreted HD-02 domain, from Step 06). Bone is paired with bone (both defined by histology). Marrow domains are matched by reciprocal best correlation of profiles **centred across the marrow domains of each section**; centring within marrow removes depth/probe differences between sections and prevents a lone marrow domain (whose profile would only mean "not bone") from matching anything. An HD-02 marrow domain is **replicated** when its best match is reciprocal, r ≥ 0.5, and the query domain is not unstable; with fewer than two reproducible marrow domains in a section, marrow matching is reported as *not assessable*.
+# 2. **Domain matching.** For each section, pooled log2 CPM per domain is computed on the held-out half, over a fixed gene set (the 50 most enriched genes of each interpreted HD-02 domain, from Step 06). All domains of both sections enter one correlation matrix of profiles **centred across the domains of each section**, which removes depth/probe differences between sections and keeps bone and marrow on one scale. Bone is paired with bone (both defined by histology). Each HD-02 marrow domain is matched to its best-correlated marrow domain in the query; several HD-02 domains may map to one query domain, because a section can merge states that HD-02 resolves. An HD-02 domain is **replicated** when r ≥ 0.5 and the query domain is not unstable; reciprocity is reported for information.
 # 3. **Program replication.** For each matched pair, the HD-02 label program(s) are tested in the query domain with the Step 07 test (held-out counts, paired spatial blocks). The program is **replicated** when it is supported there (padj < 0.05, log2FC ≥ 0.58).
 
 # %% [markdown]
@@ -220,7 +220,7 @@ for name, corr in correlations.items():
     im = ax.imshow(corr.to_numpy(), cmap="RdBu_r", vmin=-1, vmax=1)
     ax.set_xticks(range(corr.shape[1]), corr.columns, rotation=60, ha="right")
     ax.set_yticks(range(corr.shape[0]), corr.index)
-    ax.set(xlabel=f"{name} domains", ylabel="HD-02 domains", title=f"Marrow-centred profile correlation: HD-02 vs {name}")
+    ax.set(xlabel=f"{name} domains", ylabel="HD-02 domains", title=f"Centred profile correlation: HD-02 vs {name}")
     fig.colorbar(im, ax=ax, shrink=0.8)
     fig.tight_layout()
     fig.savefig(FIG / f"09_replication_correlation_{name}.png", dpi=150, bbox_inches="tight")

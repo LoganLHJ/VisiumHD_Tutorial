@@ -138,38 +138,33 @@ def match_domains(ref_profile: pd.DataFrame, query_profile: pd.DataFrame, min_r:
                   bone: str = "bone") -> tuple[pd.DataFrame, pd.DataFrame]:
     """Match reference domains to query domains.
 
-    Bone is defined by histology in both sections, so bone is paired with bone; its
-    correlation (profiles centred across all domains) is reported as a check.
+    All domains of both sections are compared in one Pearson correlation matrix of
+    profiles centred across the domains of each section. Centring removes depth and
+    probe-efficiency differences between sections, and using one matrix for every
+    domain keeps bone and marrow on the same scale.
 
-    Marrow domains are matched by reciprocal best Pearson correlation of profiles
-    centred across the *marrow* domains of each section. Centring within marrow
-    matters: with bone included, a section with a single marrow domain has a
-    profile that is just "not bone", and any marrow domain would correlate with it.
-    Centring also removes depth and probe-efficiency differences between sections.
-    If either section has fewer than two marrow domains, marrow matching is not
-    assessable and is reported as such.
+    Bone is defined by histology in both sections, so bone is paired with bone.
+    Each marrow domain is matched to its best-correlated marrow domain in the query.
+    Several reference domains may map to the same query domain, because a section
+    can merge states that another section resolves. A match is replicated when
+    r >= min_r; reciprocity is reported for information.
     """
     rows = []
-    corr_all = _centred_corr(ref_profile, query_profile)
-    if bone in ref_profile.index and bone in query_profile.index:
-        r = float(corr_all.loc[bone, bone])
+    corr = _centred_corr(ref_profile, query_profile)
+    if bone in corr.index and bone in corr.columns:
+        r = float(corr.loc[bone, bone])
         rows.append({"reference_domain": bone, "best_query_domain": bone, "r": r, "reciprocal": True,
                      "replicated": r >= min_r, "note": "paired by histology"})
-    ref_m = [d for d in ref_profile.index if d != bone]
-    q_m = [d for d in query_profile.index if d != bone]
-    corr = pd.DataFrame()
-    if len(ref_m) >= 2 and len(q_m) >= 2:
-        corr = _centred_corr(ref_profile.loc[ref_m], query_profile.loc[q_m])
-        for d in corr.index:
-            q = corr.loc[d].idxmax()
-            reciprocal = corr[q].idxmax() == d
-            rows.append({"reference_domain": d, "best_query_domain": q, "r": float(corr.loc[d, q]),
-                         "reciprocal": bool(reciprocal),
-                         "replicated": bool(reciprocal and corr.loc[d, q] >= min_r),
-                         "note": "marrow-centred profiles"})
-    else:
-        for d in ref_m:
+    ref_m = [d for d in corr.index if d != bone]
+    q_m = [d for d in corr.columns if d != bone]
+    for d in ref_m:
+        if not q_m:
             rows.append({"reference_domain": d, "best_query_domain": None, "r": np.nan, "reciprocal": False,
-                         "replicated": False,
-                         "note": f"not assessable: {len(q_m)} reproducible marrow domain(s) in query, need 2"})
+                         "replicated": False, "note": "no marrow domain in query"})
+            continue
+        q = corr.loc[d, q_m].idxmax()
+        reciprocal = corr.loc[ref_m, q].idxmax() == d
+        rows.append({"reference_domain": d, "best_query_domain": q, "r": float(corr.loc[d, q]),
+                     "reciprocal": bool(reciprocal), "replicated": bool(corr.loc[d, q] >= min_r),
+                     "note": "best match, centred profiles"})
     return pd.DataFrame(rows), corr

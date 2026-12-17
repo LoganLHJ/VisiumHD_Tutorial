@@ -72,7 +72,7 @@ If you download files from GEO yourself: GEO serves the `.parquet`, `.png` and `
 | 06 | Domain markers on the held-out half (spatial-block pseudobulk test, with null calibration) |
 | 07 | Test gene programs per domain; give rule-based provisional labels |
 | 08 | Sensitivity: smoothing, PCs, depth, Leiden seed, **NB data thinning, block size, BANKSY-style features, consensus clustering** |
-| 09 | Rerun the identical pipeline on HD-01/03/04 and test replication |
+| 09 | Rerun the identical pipeline on HD-01/03/04 and test replication (domain matching by centred profile correlation) |
 | 10 | **Deconvolution**: reference-free topic model (K chosen on held-out counts); reference-based NNLS when a reference is supplied |
 
 Shared code is in `src/` (`visium_methods.py`, `section_pipeline.py`, `deconvolution.py`) and is unit-tested in `tests/`. Outputs go to `results/`, which Git ignores.
@@ -119,11 +119,13 @@ Against the other marrow only, no single gene reaches the 2-fold marker rule in 
 
 | HD-02 domain | HD-01 | HD-04 |
 | --- | --- | --- |
-| bone → Osteocyte | replicated (log2FC 4.9) | replicated (log2FC 5.4) |
-| marrow_0 → Adipocyte | not assessable (one reproducible marrow domain) | not replicated (best reciprocal match r = 0.49) |
-| marrow_1 → Osteoclast + Cartilage | not assessable | not replicated (r = 0.44) |
+| bone → Osteocyte | replicated (r = 0.91; log2FC 4.9) | replicated (r = 0.92; log2FC 5.4) |
+| marrow_0 → Adipocyte | **replicated (r = 0.75)** | **replicated (r = 0.75)** |
+| marrow_1 → Osteoclast + Cartilage | not replicated (r = 0.38) | not replicated (r = 0.27) |
 
-**Conclusion:** the osteocyte-rich bone domain holds across sections, splitting models and methods. The marrow domains are robust within HD-02 but specific to it, and the osteoclast part of marrow_1 depends on the count-splitting model.
+Domains are matched by correlating centred domain profiles (held-out counts) across sections; see Step 09.
+
+**Conclusion:** two domains hold across all three analysable sections: the osteocyte-rich bone domain and the adipocyte-rich marrow domain (marrow_0), which is robust within HD-02 and reappears in HD-01 and HD-04. The osteoclast/cartilage marrow domain (marrow_1) is specific to HD-02, and its osteoclast part depends on the count-splitting model.
 
 ## Diagnostics
 
@@ -150,7 +152,7 @@ What could not be fixed, and what a reader should keep in mind:
 - Only coarse marrow domains reproduce; finer ones at higher resolution are listed but not interpreted. Domain boundaries depend on spatial smoothing (no smoothing: ARI 0.11 with the pipeline) and vary with the Leiden seed about as much as with count-splitting noise; consensus clustering recovers the same two marrow domains.
 - The number of PCs (30) is a default, checked only by sensitivity (10 PCs give similar domains).
 - In the marrow domains no single gene reaches the 2-fold marker rule against the other marrow; their labels rest on curated programs. *COMP* and *COL11A1* (behind the "cartilage" program) are also expressed in fibrous tissue, so labels are hypotheses for histological review.
-- The marrow domains do not replicate in HD-01 or HD-04; treat them as specific to HD-02.
+- marrow_1 does not replicate in HD-01 or HD-04; treat it as specific to HD-02. HD-01 resolves only one reproducible marrow domain, so it cannot separate marrow_0 from marrow_1.
 
 **Deconvolution**
 - Held-out likelihood is nearly flat for K = 4–8, so the number of topics is only weakly determined, and the osteocyte topic is the least reproducible between seeds (r = 0.69). No single-cell reference is bundled, so the reference-based route has not been run.

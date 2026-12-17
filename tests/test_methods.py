@@ -185,15 +185,16 @@ def test_heldout_likelihood_prefers_true_topic_number():
 
 
 # Replication matching ----------------------------------------------------------
-def test_match_domains_lone_marrow_domain_is_not_assessable():
+def test_match_domains_lone_marrow_domain_is_matched():
     genes = [f"g{i}" for i in range(20)]
     rng = np.random.default_rng(0)
     ref = pd.DataFrame(rng.normal(size=(3, 20)), index=["bone", "marrow_0", "marrow_1"], columns=genes)
-    query = pd.DataFrame(rng.normal(size=(2, 20)), index=["bone", "marrow_0"], columns=genes)
+    query = ref.loc[["bone", "marrow_0"]] + rng.normal(0, 0.2, (2, 20))
     m, _ = sp.match_domains(ref, query)
     m = m.set_index("reference_domain")
-    assert not m.loc["marrow_0", "replicated"]
-    assert "not assessable" in m.loc["marrow_0", "note"]
+    assert m.loc["marrow_0", "best_query_domain"] == "marrow_0"
+    assert m.loc["marrow_0", "replicated"]
+    assert m.loc["bone", "replicated"]
 
 
 def test_match_domains_finds_permuted_marrow_domains():
