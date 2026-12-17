@@ -63,6 +63,7 @@ ROOT, INPUT, OUTPUT, FIG, TAB, SEED = setup_marker_paths()
 sys.path.insert(0, str(ROOT / "src"))
 from visium_methods import spatial_blocks, paired_block_pseudobulk, contrast_reference
 
+
 # %% [markdown]
 # ## 2. Load and validate spatial analysis results
 #
@@ -80,7 +81,6 @@ def load_and_validate_spatial(input_path, table_dir):
     cluster_sizes.rename_axis("leiden").reset_index(name="n_bins").to_csv(table_dir / "06_cluster_sizes.csv", index=False)
     print("AnnData:", adata.shape, "Domains:", cluster_sizes.to_dict())
     print("Marker tests use the held-out counts_test layer (not used for clustering)")
-
     return adata, cluster_sizes
 
 adata, cluster_sizes = load_and_validate_spatial(INPUT, TAB)
@@ -141,12 +141,14 @@ def test_all_domains(adata):
         
     return pd.concat(frames, ignore_index=True), pd.DataFrame(summary), blocks
 
+
 markers, marker_summary, blocks = test_all_domains(adata)
 shortlist = markers[(markers["padj"] < MAX_PADJ) & (markers["log2fc_pooled"] >= MIN_LOG2FC)]
 markers.to_csv(TAB / "06_marker_statistics_all.csv", index=False)
 shortlist.to_csv(TAB / "06_marker_shortlist.csv", index=False)
 marker_summary.to_csv(TAB / "06_marker_summary.csv", index=False)
 print(marker_summary.drop(columns=[c for c in ("reason",) if c in marker_summary]).to_string(index=False))
+
 
 # %% [markdown]
 # ## 4 · Null calibration of the test
@@ -172,6 +174,7 @@ def null_calibration(adata, marker_summary, blocks, seed=42):
                                       min_total_count=MIN_TOTAL_COUNT, gene_names=adata.var_names.to_numpy(),
                                       reference=contrast_reference(fake, "fake"))
         if res.empty:
+
             return
         
         out.append({"null": kind, "n_bins": size, "n_genes_tested": len(res),
@@ -194,11 +197,13 @@ def null_calibration(adata, marker_summary, blocks, seed=42):
         
     return pd.DataFrame(out)
 
+
 calibration = null_calibration(adata, marker_summary, blocks)
 calibration.to_csv(TAB / "06_null_calibration.csv", index=False)
 print(calibration.to_string(index=False))
 if len(calibration) and calibration["false_markers"].max() > 0:
     print("WARNING: the screening rule produced markers under a null; treat the shortlist with extra caution.")
+
 
 # %% [markdown]
 # ## 5 · Marker heatmap on held-out pseudobulk
@@ -210,7 +215,6 @@ def plot_marker_heatmap(adata, shortlist, figure_dir, top_n=6):
 
     if shortlist.empty:
         print("No markers pass the screening rule; heatmap skipped. Inspect 06_marker_statistics_all.csv.")
-
         return
     
     genes = list(dict.fromkeys(shortlist.groupby("domain", sort=False).head(top_n)["gene"]))
@@ -237,6 +241,7 @@ def plot_marker_heatmap(adata, shortlist, figure_dir, top_n=6):
     plt.show()
 
 plot_marker_heatmap(adata, shortlist, FIG)
+
 
 # %% [markdown]
 # ## 6 · Spatial maps of the leading marker per domain
@@ -273,6 +278,7 @@ def plot_leading_markers(adata, shortlist, figure_dir):
     plt.show()
 
 plot_leading_markers(adata, shortlist, FIG)
+
 
 # %% [markdown]
 # ## 7 · Save and verify marker analysis results

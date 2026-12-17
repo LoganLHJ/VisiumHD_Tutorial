@@ -39,26 +39,25 @@ import matplotlib.pyplot as plt
 
 
 def setup_spatial_paths():
-
     root = next((p for p in [Path.cwd(), *Path.cwd().parents]
                  if (p / "results/adata/04_clustered.h5ad").exists()), None)
     if root is None:
         raise FileNotFoundError("Run Step 04 first; could not locate results/adata/04_clustered.h5ad")
-    
     input_path = root / "results/adata/04_clustered.h5ad"
     output_path = root / "results/adata/05_spatial.h5ad"
     fig_dir = root / "results/figures"
     table_dir = root / "results/tables"
     for p in (fig_dir, table_dir, output_path.parent):
         p.mkdir(parents=True, exist_ok=True)
-
     return root, input_path, output_path, fig_dir, table_dir
+
 
 ROOT, INPUT, OUTPUT, FIG, TAB = setup_spatial_paths()
 SEED = 42
 print("Python:", sys.executable)
 print("Scanpy:", version("scanpy"), "Squidpy:", version("squidpy"))
 print("Project root:", ROOT)
+
 
 # %% [markdown]
 # ## 2 · Load and validate clustered data
@@ -76,13 +75,14 @@ def load_and_validate_clustered(input_path):
     assert "counts" in adata.layers and sparse.issparse(adata.layers["counts"])
     assert adata.obs_names.is_unique
     adata.obs["leiden"] = adata.obs["leiden"].astype("category")
-
     return adata
+
 
 adata = load_and_validate_clustered(INPUT)
 print("AnnData:", adata.shape)
 print("Leiden clusters:", adata.obs["leiden"].nunique())
 print("Spatial coordinates range:", np.min(adata.obsm["spatial"], axis=0), np.max(adata.obsm["spatial"], axis=0))
+
 
 # %% [markdown]
 # ## 3 · Construct a spatial neighborhood graph
@@ -109,8 +109,8 @@ def construct_spatial_neighbors(adata, n_neighbors=4):
     assert sparse.issparse(W) and W.shape == (adata.n_obs, adata.n_obs)
     assert W.nnz > 0
     assert (W != W.T).nnz == 0, "Spatial graph should be symmetric"
-
     return W
+
 
 SPATIAL_N_NEIGHBORS = 4
 W = construct_spatial_neighbors(adata, SPATIAL_N_NEIGHBORS)
@@ -118,6 +118,7 @@ degree = np.asarray((W > 0).sum(axis=1)).ravel()
 print("Spatial graph edges (directed stored entries):", W.nnz)
 print("Degree counts (edge/corner bins have fewer):", pd.Series(degree).value_counts().sort_index().to_dict())
 print("Expression graph preserved:", adata.obsp["connectivities"].shape)
+
 
 # %% [markdown]
 # ## 4 · Visualize spatial distribution of domains
@@ -143,7 +144,9 @@ def plot_spatial_domains(adata, figure_dir):
     fig.savefig(figure_dir / "05_spatial_domains.png", dpi=180, bbox_inches="tight")
     plt.show()
 
+
 plot_spatial_domains(adata, FIG)
+
 
 # %% [markdown]
 # ## 5 · Spatial neighborhood enrichment
@@ -183,8 +186,8 @@ def run_neighborhood_enrichment(adata, table_dir, figure_dir, n_perms=100, seed=
     fig.tight_layout()
     fig.savefig(figure_dir / "05_neighborhood_enrichment.png", dpi=170)
     plt.show()
-
     return z
+
 
 N_PERMS = 100
 z = run_neighborhood_enrichment(adata, TAB, FIG, n_perms=N_PERMS, seed=SEED)
@@ -214,7 +217,6 @@ def run_candidate_gene_morans_i(adata, table_dir, figure_dir, candidate_genes, n
     print("Genes available:", genes)
     if not genes:
         print("No candidate genes matched; Moran's I skipped (no fabricated results).")
-
         return None
     
     residuals = pearson_residuals_subset(adata.layers["counts"], adata.var_names.get_indexer(genes))
@@ -242,9 +244,11 @@ def run_candidate_gene_morans_i(adata, table_dir, figure_dir, candidate_genes, n
     
     return moran
 
+
 CANDIDATE_GENES = ["SOST", "DMP1", "MEPE", "COL1A1", "COL1A2", "COL2A1", "ACAN", "SPP1", "BGLAP", "RUNX2",
                    "SOX9", "CTSK", "FABP4", "PLIN1", "IGKC", "DCN", "LUM", "PTPRC", "PECAM1", "VWF", "MKI67"]
 moran = run_candidate_gene_morans_i(adata, TAB, FIG, CANDIDATE_GENES, n_perms=N_PERMS, seed=SEED)
+
 
 # %% [markdown]
 # ## 7 · Save and verify spatial analysis results
@@ -273,8 +277,8 @@ def save_and_verify_spatial(adata, output_path, root, spatial_n_neighbors=4,
     assert "connectivities" in check.obsp and "distances" in check.obsp
     assert "leiden_nhood_enrichment" in check.uns
     assert "counts" in check.layers and sparse.issparse(check.layers["counts"])
-
     return check
+
 
 check = save_and_verify_spatial(adata, OUTPUT, ROOT, SPATIAL_N_NEIGHBORS, N_PERMS, SEED)
 print("PASS — 05_spatial_analysis completed")

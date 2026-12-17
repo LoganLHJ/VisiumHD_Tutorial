@@ -89,8 +89,7 @@ print("All three input files found.")
 
 # %%
 def load_count_matrix(h5_path):
-
-    # Read the original sparse 10x count matrix without normalization
+    """Read the original sparse 10x count matrix without normalization."""
     adata = sc.read_10x_h5(h5_path, gex_only=True)
     adata.var_names_make_unique()
     assert adata.obs_names.is_unique, "Count matrix barcodes are not unique"
@@ -98,12 +97,14 @@ def load_count_matrix(h5_path):
     assert sparse.issparse(adata.X), "Expected a sparse count matrix"
     return adata
 
+
 adata = load_count_matrix(H5)
 print(adata)
 print("Matrix shape (bins × genes):", adata.shape)
 print("Nonzero count entries:", adata.X.nnz)
 print("Sparse format:", adata.X.getformat())
 print("First barcodes:", adata.obs_names[:3].tolist())
+
 
 # %% [markdown]
 # ## 3 · Read and align spatial coordinates
@@ -121,7 +122,6 @@ def align_spatial_positions(adata, positions_path):
     missing_columns = sorted(set(required_columns) - set(pos.columns))
     if missing_columns:
         raise ValueError(f"Missing columns in positions parquet: {missing_columns}")
-    
     if pos["barcode"].isna().any() or not pos["barcode"].is_unique:
         raise ValueError("Spatial position barcodes must be non-null and unique")
 
@@ -143,13 +143,12 @@ def align_spatial_positions(adata, positions_path):
 
     xy = aligned[
         ["pxl_col_in_fullres", "pxl_row_in_fullres"]
-
     ].to_numpy(dtype=np.float64)
     if not np.isfinite(xy).all():
         raise ValueError("Spatial coordinates contain NaN or infinite values")
-    
     adata.obsm["spatial"] = xy
     return aligned, xy
+
 
 aligned, xy = align_spatial_positions(adata, POSITIONS)
 print("Spatial coordinates shape:", adata.obsm["spatial"].shape)
@@ -158,6 +157,7 @@ print("Fullres x range:", (xy[:, 0].min(), xy[:, 0].max()))
 print("Fullres y range:", (xy[:, 1].min(), xy[:, 1].max()))
 print(adata.obs.head())
 
+
 # %% [markdown]
 # ## 4 · Inspect the supplied hires tissue image
 #
@@ -165,9 +165,10 @@ print(adata.obs.head())
 
 # %%
 def inspect_hires_image(image_path):
-    # Inspect image dimensions without assuming fullres-to-hires scaling
+    """Inspect image dimensions without assuming fullres-to-hires scaling."""
     with Image.open(image_path) as img:
         return img.size[0], img.size[1], img.mode
+
 
 image_width, image_height, image_mode = inspect_hires_image(IMAGE)
 print("Hires image dimensions (width, height):", (image_width, image_height))
@@ -185,6 +186,7 @@ print("Image-to-coordinate alignment: checked in Step 02 (grid fit + histology a
 # %%
 # Shape of GSM9936742 HD-02 at 56 um. Set to None to run another dataset.
 EXPECTED_SHAPE = (14400, 18085)
+
 
 def validate_and_save_raw(adata, aligned, root, image_path, output_path,
                           prefix, image_width, image_height):
@@ -205,16 +207,16 @@ def validate_and_save_raw(adata, aligned, root, image_path, output_path,
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     adata.write_h5ad(output_path)
-
     return output_path
+
 
 saved_path = validate_and_save_raw(
     adata, aligned, ROOT, IMAGE, OUTPUT, PREFIX, image_width, image_height
 )
-
 print("Saved:", saved_path)
 print("File exists:", saved_path.is_file())
 print("File size (MiB):", round(saved_path.stat().st_size / (1024**2), 2))
+
 
 # %% [markdown]
 # ## 6 · Reload test (pipeline handoff)
@@ -232,8 +234,8 @@ def verify_saved_anndata(output_path, original_adata):
         check.obsm["spatial"], original_adata.obsm["spatial"]
     )
     assert sparse.issparse(check.X)
-
     return check
+
 
 check = verify_saved_anndata(OUTPUT, adata)
 print("PASS — 01_data_loading completed")

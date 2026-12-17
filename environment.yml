@@ -1,4 +1,4 @@
-name: visiumHD
+name: visium
 
 channels:
   - conda-forge

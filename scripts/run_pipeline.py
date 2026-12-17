@@ -118,7 +118,7 @@ def run_diagnostics(root: Path, logger, seed: int = 42, n_pcs: int = 30) -> int:
         sys.path.insert(0, str(root / "src"))
         import visium_methods as vm
     except ImportError as exc:
-        logger.error("Diagnostics need the visiumHD environment: %s", exc)
+        logger.error("Diagnostics need the visium environment: %s", exc)
         return 2
 
     files = {k: root / "data" / f"{PREFIX}{suf}" for k, suf in

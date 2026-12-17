@@ -41,7 +41,6 @@ def setup_annotation_paths():
 
     root = next((p for p in [Path.cwd(), *Path.cwd().parents]
                  if (p / "results/adata/06_markers.h5ad").exists()), None)
-    
     if root is None:
         raise FileNotFoundError("Run Step 06 first: results/adata/06_markers.h5ad not found")
     
@@ -54,6 +53,7 @@ def setup_annotation_paths():
         
     return root, input_path, output_path, fig_dir, table_dir
 
+
 ROOT, INPUT, OUTPUT, FIG, TAB = setup_annotation_paths()
 SEED = 42
 np.random.seed(SEED)
@@ -62,6 +62,7 @@ print("Scanpy:", version("scanpy"), "AnnData:", version("anndata"))
 print("Project root:", ROOT)
 sys.path.insert(0, str(ROOT / "src"))
 from visium_methods import spatial_blocks, paired_block_pseudobulk, program_counts, contrast_reference
+
 
 # %% [markdown]
 # ## 2. Load and validate marker analysis results
@@ -76,6 +77,7 @@ def load_and_validate_markers(input_path):
     assert "step06_settings" in adata.uns and "domain_stability" in adata.uns, "Run Steps 04 and 06 first"
     adata.obs["leiden"] = adata.obs["leiden"].astype("category")
     return adata, list(adata.obs["leiden"].cat.categories)
+
 
 adata, clusters = load_and_validate_markers(INPUT)
 settings06 = adata.uns["step06_settings"]
@@ -113,6 +115,7 @@ coverage = pd.DataFrame([{"program": p, "n_genes": len(PROGRAMS[p]), "n_present"
 coverage.to_csv(TAB / "07_program_gene_coverage.csv", index=False)
 print(coverage.to_string(index=False))
 
+
 # %% [markdown]
 # ## 4 · Test each program per domain (held-out counts)
 #
@@ -141,6 +144,7 @@ def test_programs(adata, P, program_names):
         frames.append(res)
         
     return pd.concat(frames, ignore_index=True)
+
 
 program_tests = test_programs(adata, P, program_names)
 program_tests.to_csv(TAB / "07_program_tests.csv", index=False)
@@ -225,7 +229,6 @@ def propose_annotations(program_tests, loo_tests):
                                  "supported": ok})
             robust = float(min(full["log2fc_pooled"], loo["log2fc_pooled"])) if loo is not None else float(full["log2fc_pooled"])
             support_rows[-1]["robust_log2fc"] = robust
-
             if ok:
                 supported.append((p, robust, float(full["padj"])))
 
@@ -258,6 +261,7 @@ print()
 show = [c for c in ("domain", "n_bins", "stability", "depth_sensitive", "provisional_label", "label_robust_log2fc", "margin_log2",
                     "label_padj", "supporting_marker_genes") if c in annotation]
 print(annotation[show].round(3).to_string(index=False))
+
 
 # %% [markdown]
 # ## 6 · Program heatmap and spatial map of provisional labels
@@ -309,6 +313,7 @@ def plot_provisional_spatial_programs(adata, annotation, fig_dir):
 plot_program_heatmap(program_tests, FIG)
 plot_provisional_spatial_programs(adata, annotation, FIG)
 
+
 # %% [markdown]
 # ## 7. Save and reload validation
 #
@@ -333,7 +338,6 @@ def save_and_verify_annotations(adata, output_path, table_dir, fig_dir):
     assert "provisional_domain_program" in check.obs
     assert (table_dir / "07_provisional_domain_annotations.csv").exists()
     assert (fig_dir / "07_program_score_heatmap.png").exists()
-
     return check
 
 check = save_and_verify_annotations(adata, OUTPUT, TAB, FIG)

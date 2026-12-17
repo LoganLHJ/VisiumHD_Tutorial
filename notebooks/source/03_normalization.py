@@ -42,7 +42,7 @@ def setup_normalization_paths():
     cwd = Path.cwd().resolve()
     root = next((p for p in (cwd, *cwd.parents) if (p / "data").is_dir() and (p / "results").is_dir()), None)
     if root is None:
-        raise FileNotFoundError("Run inside visium_hd_tutorial or its notebooks directory")
+        raise FileNotFoundError("Run inside Visium_Tutorial or its notebooks directory")
     input_path = root / "results" / "adata" / "02_qc.h5ad"
     output_path = root / "results" / "adata" / "03_normalized.h5ad"
     figures = root / "results" / "figures"
@@ -50,6 +50,7 @@ def setup_normalization_paths():
     for directory in (output_path.parent, figures, tables):
         directory.mkdir(parents=True, exist_ok=True)
     assert input_path.is_file(), f"Missing input: {input_path}. Run 02_quality_control.ipynb first."
+    
     return root, input_path, output_path, figures, tables
 
 
@@ -77,6 +78,7 @@ def load_and_validate_qc(input_path):
     assert np.isfinite(adata.X.data).all()
     assert np.all(adata.X.data >= 0), "Counts cannot be negative"
     assert np.allclose(adata.X.data, np.rint(adata.X.data)), "Input is not integer-like raw counts"
+
     return adata
 
 
@@ -93,12 +95,14 @@ print("Zero-count bins:", int(np.sum(np.asarray(adata.X.sum(axis=1)).ravel() == 
 
 # %%
 def preserve_raw_counts(adata):
+
     # Preserve the full raw count matrix (not normalized or log-transformed).
     adata.layers["counts"] = adata.X.copy()
     raw_totals = np.asarray(adata.layers["counts"].sum(axis=1)).ravel()
     adata.obs["total_counts_before_normalization"] = raw_totals
     target_sum = 1e4
     n_top_genes = min(2000, adata.n_vars)
+    
     return raw_totals, target_sum, n_top_genes
 
 
@@ -115,6 +119,7 @@ print("HVG target:", N_TOP_GENES)
 
 # %%
 def normalize_and_log1p(adata, raw_totals, target_sum):
+    
     sc.pp.normalize_total(adata, target_sum=target_sum)
     normalized_totals = np.asarray(adata.X.sum(axis=1)).ravel()
     positive = raw_totals > 0
@@ -123,6 +128,7 @@ def normalize_and_log1p(adata, raw_totals, target_sum):
     sc.pp.log1p(adata)
     assert sparse.issparse(adata.X), "Expected log-normalized matrix to remain sparse"
     assert np.isfinite(adata.X.data).all()
+    
     return normalized_totals, positive
 
 
@@ -153,6 +159,7 @@ def select_and_save_hvgs(adata, n_top_genes, tables, root):
     hvg_table.index.name = "gene"
     hvg_path = tables / "03_highly_variable_genes.csv"
     hvg_table.to_csv(hvg_path)
+    
     return n_hvg, hvg_path
 
 
@@ -194,6 +201,7 @@ def split_and_embed(adata, n_top_genes, n_comps=50, theta=100, seed=SPLIT_SEED):
     log_depth = np.log1p(adata.obs["total_counts_before_normalization"].to_numpy())
     corr = [float(np.corrcoef(pcs[usable, i], log_depth[usable])[0, 1]) for i in range(5)]
     r2 = depth_r2(pcs[usable, :30], log_depth[usable])
+    
     return int(hvg.sum()), corr, r2, int((~usable).sum())
 
 
@@ -212,6 +220,7 @@ assert abs(pc_depth_corr[0]) < 0.5, "PC1 still dominated by depth; check the res
 
 # %%
 def plot_library_size_normalization(raw_totals, normalized_totals, positive, figures):
+
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
 
     # Before normalization
@@ -222,7 +231,7 @@ def plot_library_size_normalization(raw_totals, normalized_totals, positive, fig
         ylabel="Number of bins",
     )
 
-    # After normalization: avoid automatic bins for near-constant values.
+    # After normalization: avoid automatic bins for near-constant values
     values = np.asarray(normalized_totals[positive], dtype=float).ravel()
     values = values[np.isfinite(values)]
 
@@ -232,11 +241,13 @@ def plot_library_size_normalization(raw_totals, normalized_totals, positive, fig
             ha="center", va="center",
             transform=axes[1].transAxes,
         )
+
     elif np.ptp(values) < max(1e-6, abs(np.mean(values)) * 1e-8):
         axes[1].hist(
             values,
             bins=np.linspace(np.mean(values) - 1, np.mean(values) + 1, 21),
         )
+
     else:
         axes[1].hist(values, bins=40)
 
@@ -252,6 +263,7 @@ def plot_library_size_normalization(raw_totals, normalized_totals, positive, fig
         dpi=180,
         bbox_inches="tight",
     )
+    
     plt.show()
 
 
@@ -308,6 +320,7 @@ def verify_normalized_output(output_path, adata, n_hvg):
     assert "counts_train" in check.layers and "counts_test" in check.layers
     assert "compartment" in check.obs
     assert "X_pca_pr" in check.obsm and check.obsm["X_pca_pr"].shape[0] == adata.n_obs
+    
     return check
 
 

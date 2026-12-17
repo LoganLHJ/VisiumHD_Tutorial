@@ -1,8 +1,10 @@
-# Visium HD Case Study: Subchondral Bone at 56 µm
+# Visium Tutorial: A Case Study of Subchondral Bone at 56 µm
 
 *A reproducible, statistically careful workflow for shallow, depth-structured spatial bins*
 
-A reproducible Scanpy/Squidpy workflow for human subchondral bone (Visium HD, 56-µm bins), using GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703). The main analysis uses section HD-02 ([GSM9936742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9936742)); HD-01, HD-03 and HD-04 are used to test replication.
+A reproducible Scanpy/Squidpy workflow for human subchondral bone, using 56-µm square bins from GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703). The main analysis uses section HD-02 ([GSM9936742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9936742)); HD-01, HD-03 and HD-04 are used to test replication.
+
+**Why "Visium" and not "Visium HD".** The data were generated on the 10x Genomics Visium HD platform, but only the submitters' 56-µm bins are public. At that size a bin is close to a standard Visium spot (55 µm) and holds several cells, so the analysis is a spot-level, Visium-style analysis rather than the high-resolution (2/8 µm) workflow Visium HD is built for.
 
 > Exploratory, bin-level analysis of tissue domains. It does not identify single cells. Not for clinical use.
 
@@ -20,19 +22,19 @@ What you will learn, step by step:
 - how to deconvolve mixed bins with a topic model whose size is chosen on held-out data;
 - how to check whether a result replicates in other sections.
 
-**Not covered.** This is not a general Visium HD walkthrough. Only the submitters' 56-µm bins are public for this dataset, so the repository does not show the standard Space Ranger `binned_outputs` (2/8/16 µm), choosing a bin size, nucleus or cell segmentation, or SpatialData. For those, start from the [Space Ranger documentation](https://www.10xgenomics.com/support/software/space-ranger), the [scverse SpatialData](https://spatialdata.scverse.org) and [Squidpy](https://squidpy.readthedocs.io) tutorials, and [bin2cell](https://github.com/Teichlab/bin2cell) for cell-level Visium HD. Several steps are specific to bone (H&E bone segmentation, bone/marrow contrasts); the reasoning transfers, the code needs adapting.
+**Not covered.** This is not a general Visium or Visium HD walkthrough. Only the submitters' 56-µm bins are public for this dataset, so the repository does not show the standard Space Ranger `binned_outputs` (2/8/16 µm), choosing a bin size, nucleus or cell segmentation, or SpatialData. For those, start from the [Space Ranger documentation](https://www.10xgenomics.com/support/software/space-ranger), the [scverse SpatialData](https://spatialdata.scverse.org) and [Squidpy](https://squidpy.readthedocs.io) tutorials, and [bin2cell](https://github.com/Teichlab/bin2cell) for cell-level Visium HD. Several steps are specific to bone (H&E bone segmentation, bone/marrow contrasts); the reasoning transfers, the code needs adapting.
 
 **Tested on** macOS (Apple Silicon) and Linux, Python 3.11.
 
 ## Quick start
 
 ```bash
-git clone https://github.com/LoganLHJ/VisiumHD_Tutorial.git
-cd VisiumHD_Tutorial
-conda env create -f environment.yml        # existing env: conda env update -n visiumHD -f environment.yml
-conda activate visiumHD
-python -m ipykernel install --user --name visiumHD --display-name "Python (visiumHD)"
-python scripts/run_pipeline.py --kernel visiumHD
+git clone https://github.com/LoganLHJ/Visium_Tutorial.git
+cd Visium_Tutorial
+conda env create -f environment.yml        # existing env: conda env update -n visium -f environment.yml
+conda activate visium
+python -m ipykernel install --user --name visium --display-name "Python (visium)"
+python scripts/run_pipeline.py --kernel visium
 ```
 
 A successful run (about 10–15 minutes) ends with:
@@ -42,7 +44,7 @@ PIPELINE PASS — all 10 selected notebooks executed
 DIAGNOSTICS PASS — results/diagnostics/diagnostics.json
 ```
 
-To work step by step instead, run `jupyter lab` and execute `notebooks/01` to `10` in order with the *Python (visiumHD)* kernel. Without conda: `pip install -r requirements.txt` in Python 3.11.
+To work step by step instead, run `jupyter lab` and execute `notebooks/01` to `10` in order with the *Python (visium)* kernel. Without conda: `pip install -r requirements.txt` in Python 3.11.
 
 ## Input data
 
@@ -129,19 +131,39 @@ Against the other marrow only, no single gene reaches the 2-fold marker rule in 
 
 ## Limitations
 
+What could not be fixed, and what a reader should keep in mind:
+
+**Data**
 - A 56-µm bin contains several cells. Labels describe a domain's dominant program, not a cell type. Only 56-µm bins are public, so 8-µm or cell-level analysis is not possible.
-- The bone label comes from colour segmentation of one H&E image. Its accuracy is reported only once manual labels are supplied.
-- Counts are strongly overdispersed (median NB size ≈ 0.2), so Poisson count splitting leaves some dependence between halves. The NB-thinning check shows which conclusions depend on it.
-- Block-level p-values are approximate. Use them to screen and use fold changes to rank.
 - The tissue was EDTA-decalcified FFPE, which lowers RNA in bone.
-- Library IDs suggest two donors (HD-01/03 and HD-02/04). This is not verified.
+- Only two other sections could be used for replication: HD-03's coordinates do not align with its image, and HD-04 lost about a third of its capture area to failed capture. Library IDs suggest two donors (HD-01/03 and HD-02/04); this is not verified. Disease stage, sampling region and donor metadata are not used.
+
+**Image**
+- The bone label comes from colour segmentation of one H&E image. Its accuracy is reported only once manual labels are supplied (`scripts/make_annotation_tool.py`); until then it is supported indirectly by its agreement with depth (κ = 0.76).
+- Registration is checked indirectly (grid fit, agreement with depth). The absolute scale check against `scalefactors_json` runs only when that file is added.
+
+**Statistics**
+- Counts are strongly overdispersed (median NB size ≈ 0.2), so Poisson count splitting leaves some dependence between halves. The NB-thinning check (Step 08) shows which conclusions depend on it: the osteoclast part of marrow_1 does.
+- Block-level p-values are approximate. Use them to screen and use fold changes to rank.
+
+**Domains and labels**
+- Only coarse marrow domains reproduce; finer ones at higher resolution are listed but not interpreted. Domain boundaries depend on spatial smoothing (no smoothing: ARI 0.11 with the pipeline) and vary with the Leiden seed about as much as with count-splitting noise; consensus clustering recovers the same two marrow domains.
+- The number of PCs (30) is a default, checked only by sensitivity (10 PCs give similar domains).
+- In the marrow domains no single gene reaches the 2-fold marker rule against the other marrow; their labels rest on curated programs. *COMP* and *COL11A1* (behind the "cartilage" program) are also expressed in fibrous tissue, so labels are hypotheses for histological review.
+- The marrow domains do not replicate in HD-01 or HD-04; treat them as specific to HD-02.
+
+**Deconvolution**
+- Held-out likelihood is nearly flat for K = 4–8, so the number of topics is only weakly determined, and the osteocyte topic is the least reproducible between seeds (r = 0.69). No single-cell reference is bundled, so the reference-based route has not been run.
+
+**Engineering**
+- There is no continuous integration: run `python scripts/check_notebook_sync.py` and `pytest -q tests` before pushing.
 
 ## Troubleshooting
 
 | Message | Fix |
 | --- | --- |
-| `Papermill is not installed` | You are in the wrong environment: run `conda activate visiumHD` |
-| `No module named 'skimage'` or `'jupytext'` | Run `conda env update -n visiumHD -f environment.yml` |
+| `Papermill is not installed` | You are in the wrong environment: run `conda activate visium` |
+| `No module named 'skimage'` or `'jupytext'` | Run `conda env update -n visium -f environment.yml` |
 | `'csr_array' object has no attribute 'getnnz'` | Packages are newer than pinned: update the environment as above |
 | `No such file or directory` (input) | Check the file names in `data/` |
 | `OUT OF SYNC` from `check_notebook_sync.py` | Run `jupytext --sync notebooks/*.ipynb` and commit both files |

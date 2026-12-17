@@ -1,0 +1,148 @@
+Project root: /Users/leehyj/Desktop/Visium_Tutorial
+Python: /opt/anaconda3/envs/visium/bin/python
+Steps: 1–10
+  01: 01_data_loading.ipynb
+  02: 02_quality_control.ipynb
+  03: 03_normalization.ipynb
+  04: 04_clustering.ipynb
+  05: 05_spatial_analysis.ipynb
+  06: 06_marker_analysis.ipynb
+  07: 07_biological_annotation.ipynb
+  08: 08_robustness_checks.ipynb
+  09: 09_replication.ipynb
+  10: 10_deconvolution.ipynb
+Diagnostics: checks of the methods' assumptions -> results/diagnostics/diagnostics.json
+2026-12-17 22:43:22,160 | INFO | START 01/10 01_data_loading.ipynb
+2026-12-17 22:43:22,161 | INFO | Executed notebook: results/executed_notebooks/01_data_loading_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+
+2026-12-17 22:43:24,379 | INFO | PASS 01/10 01_data_loading.ipynb
+2026-12-17 22:43:24,379 | INFO | START 02/10 02_quality_control.ipynb
+2026-12-17 22:43:24,380 | INFO | Executed notebook: results/executed_notebooks/02_quality_control_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:43:29,893 | INFO | PASS 02/10 02_quality_control.ipynb
+2026-12-17 22:43:29,893 | INFO | START 03/10 03_normalization.ipynb
+2026-12-17 22:43:29,893 | INFO | Executed notebook: results/executed_notebooks/03_normalization_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:43:34,729 | INFO | PASS 03/10 03_normalization.ipynb
+2026-12-17 22:43:34,729 | INFO | START 04/10 04_clustering.ipynb
+2026-12-17 22:43:34,730 | INFO | Executed notebook: results/executed_notebooks/04_clustering_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:44:28,133 | INFO | PASS 04/10 04_clustering.ipynb
+2026-12-17 22:44:28,133 | INFO | START 05/10 05_spatial_analysis.ipynb
+2026-12-17 22:44:28,134 | INFO | Executed notebook: results/executed_notebooks/05_spatial_analysis_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/dask/dataframe/__init__.py:31: FutureWarning: The legacy Dask DataFrame implementation is deprecated and will be removed in a future version. Set the configuration option `dataframe.query-planning` to `True` or None to enable the new Dask Dataframe implementation and silence this warning.
+  warnings.warn(
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/xarray_schema/__init__.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import DistributionNotFound, get_distribution
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/squidpy/gr/_utils.py:23: FutureWarning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead.
+  CAN_USE_SPARSE_ARRAY = Version(anndata.__version__) >= Version("0.11.0rc1")
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/__init__.py:70: FutureWarning: Importing read_text from `anndata` is deprecated. Import anndata.io.read_text instead.
+  return module_get_attr_redirect(attr_name, deprecated_mapping=_DEPRECATED)
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/dask/dataframe/__init__.py:31: FutureWarning: The legacy Dask DataFrame implementation is deprecated and will be removed in a future version. Set the configuration option `dataframe.query-planning` to `True` or None to enable the new Dask Dataframe implementation and silence this warning.
+  warnings.warn(
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/dask/dataframe/__init__.py:31: FutureWarning: The legacy Dask DataFrame implementation is deprecated and will be removed in a future version. Set the configuration option `dataframe.query-planning` to `True` or None to enable the new Dask Dataframe implementation and silence this warning.
+  warnings.warn(
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/xarray_schema/__init__.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import DistributionNotFound, get_distribution
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/xarray_schema/__init__.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import DistributionNotFound, get_distribution
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/squidpy/gr/_utils.py:23: FutureWarning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead.
+  CAN_USE_SPARSE_ARRAY = Version(anndata.__version__) >= Version("0.11.0rc1")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/squidpy/gr/_utils.py:23: FutureWarning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead.
+  CAN_USE_SPARSE_ARRAY = Version(anndata.__version__) >= Version("0.11.0rc1")
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/__init__.py:70: FutureWarning: Importing read_text from `anndata` is deprecated. Import anndata.io.read_text instead.
+  return module_get_attr_redirect(attr_name, deprecated_mapping=_DEPRECATED)
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/__init__.py:70: FutureWarning: Importing read_text from `anndata` is deprecated. Import anndata.io.read_text instead.
+  return module_get_attr_redirect(attr_name, deprecated_mapping=_DEPRECATED)
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/dask/dataframe/__init__.py:31: FutureWarning: The legacy Dask DataFrame implementation is deprecated and will be removed in a future version. Set the configuration option `dataframe.query-planning` to `True` or None to enable the new Dask Dataframe implementation and silence this warning.
+  warnings.warn(
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/dask/dataframe/__init__.py:31: FutureWarning: The legacy Dask DataFrame implementation is deprecated and will be removed in a future version. Set the configuration option `dataframe.query-planning` to `True` or None to enable the new Dask Dataframe implementation and silence this warning.
+  warnings.warn(
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/xarray_schema/__init__.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import DistributionNotFound, get_distribution
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/xarray_schema/__init__.py:1: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import DistributionNotFound, get_distribution
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/squidpy/gr/_utils.py:23: FutureWarning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead.
+  CAN_USE_SPARSE_ARRAY = Version(anndata.__version__) >= Version("0.11.0rc1")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/squidpy/gr/_utils.py:23: FutureWarning: `__version__` is deprecated, use `importlib.metadata.version('anndata')` instead.
+  CAN_USE_SPARSE_ARRAY = Version(anndata.__version__) >= Version("0.11.0rc1")
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/__init__.py:70: FutureWarning: Importing read_text from `anndata` is deprecated. Import anndata.io.read_text instead.
+  return module_get_attr_redirect(attr_name, deprecated_mapping=_DEPRECATED)
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/__init__.py:70: FutureWarning: Importing read_text from `anndata` is deprecated. Import anndata.io.read_text instead.
+  return module_get_attr_redirect(attr_name, deprecated_mapping=_DEPRECATED)
+
+2026-12-17 22:44:45,781 | INFO | PASS 05/10 05_spatial_analysis.ipynb
+2026-12-17 22:44:45,782 | INFO | START 06/10 06_marker_analysis.ipynb
+2026-12-17 22:44:45,782 | INFO | Executed notebook: results/executed_notebooks/06_marker_analysis_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:44:50,724 | INFO | PASS 06/10 06_marker_analysis.ipynb
+2026-12-17 22:44:50,724 | INFO | START 07/10 07_biological_annotation.ipynb
+2026-12-17 22:44:50,724 | INFO | Executed notebook: results/executed_notebooks/07_biological_annotation_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:44:55,159 | INFO | PASS 07/10 07_biological_annotation.ipynb
+2026-12-17 22:44:55,160 | INFO | START 08/10 08_robustness_checks.ipynb
+2026-12-17 22:44:55,160 | INFO | Executed notebook: results/executed_notebooks/08_robustness_checks_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:45:40,583 | INFO | PASS 08/10 08_robustness_checks.ipynb
+2026-12-17 22:45:40,583 | INFO | START 09/10 09_replication.ipynb
+2026-12-17 22:45:40,583 | INFO | Executed notebook: results/executed_notebooks/09_replication_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+
+2026-12-17 22:46:09,845 | INFO | PASS 09/10 09_replication.ipynb
+2026-12-17 22:46:09,845 | INFO | START 10/10 10_deconvolution.ipynb
+2026-12-17 22:46:09,845 | INFO | Executed notebook: results/executed_notebooks/10_deconvolution_executed_20261217_224321.ipynb
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+2026-12-17 22:46:39,746 | INFO | PASS 10/10 10_deconvolution.ipynb
+2026-12-17 22:46:39,746 | INFO | PIPELINE PASS — all 10 selected notebooks executed
+2026-12-17 22:46:41,341 | INFO | DIAGNOSTICS start: loading raw data
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+/opt/anaconda3/envs/visium/lib/python3.11/site-packages/anndata/_core/anndata.py:1884: UserWarning: Variable names are not unique. To make them unique, call `.var_names_make_unique`.
+  utils.warn_names_duplicates("var")
+2026-12-17 22:46:41,508 | INFO | DIAGNOSTICS: histology label
+2026-12-17 22:46:42,062 | INFO | DIAGNOSTICS: normalization
+2026-12-17 22:46:43,676 | INFO | DIAGNOSTICS: count-splitting model
+2026-12-17 22:46:43,695 | INFO | DIAGNOSTICS: marker-test null calibration
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   grid_fit_rms_px                        0.0076 (bin centres fit a regular grid within 1 px)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   spearman_bone_fraction_vs_log_depth    -0.723 (< -0.3)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   kappa_histology_vs_depth_label         0.762 (> 0.4)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   corr_PC1_log_depth_lognorm             0.747 (reference only) [advisory]
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   corr_PC1_log_depth_pearson             0.037 (|r| < 0.5)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   R2_log_depth_on_pearson_PCs            0.199 (< 0.5 (depth not dominating)) [advisory]
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS WARN median_nb_size_expressed_genes         0.216 (> 10 for Poisson thinning to be adequate; otherwise see the NB-thinning check of Step 08) [advisory]
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   null_false_markers_1000_bins           0 (0 markers under random labels)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   null_false_markers_3000_bins           0 (0 markers under random labels)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS ok   null_frac_p_lt_0_05                    [0.058, 0.052] (0.02-0.10)
+2026-12-17 22:46:43,894 | INFO | DIAGNOSTICS PASS — results/diagnostics/diagnostics.json
+2026-12-17 22:46:43,896 | INFO | Log: /Users/leehyj/Desktop/Visium_Tutorial/results/logs/pipeline_20261217_224321.log

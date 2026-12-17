@@ -48,32 +48,30 @@ for package in ("igraph", "leidenalg", "umap-learn"):
             "and restart the Jupyter kernel."
         ) from exc
 
-
 def setup_clustering_paths():
-
+    
     cwd = Path.cwd().resolve()
     ROOT = next((p for p in (cwd, *cwd.parents)
                  if (p / "data").is_dir() and (p / "results").is_dir()), None)
-    
     if ROOT is None:
-        raise FileNotFoundError("Run this notebook from visium_hd_tutorial or its notebooks/ folder")
-    
+        raise FileNotFoundError("Run this notebook from Visium_Tutorial or its notebooks/ folder")
     INPUT = ROOT / "results/adata/03_normalized.h5ad"
     OUTPUT = ROOT / "results/adata/04_clustered.h5ad"
     FIGURES = ROOT / "results/figures"
     TABLES = ROOT / "results/tables"
     FIGURES.mkdir(parents=True, exist_ok=True)
     TABLES.mkdir(parents=True, exist_ok=True)
-
     if not INPUT.is_file():
         raise FileNotFoundError(f"Missing previous pipeline output: {INPUT}")
 
     return ROOT, INPUT, OUTPUT, FIGURES, TABLES
 
+
 ROOT, INPUT, OUTPUT, FIGURES, TABLES = setup_clustering_paths()
 print("Python:", sys.executable)
 print("Scanpy:", version("scanpy"))
 print("Project root:", ROOT)
+
 
 # %% [markdown]
 # ## 2 · Load normalized AnnData and validate inputs
@@ -104,7 +102,9 @@ def load_and_validate_normalized(input_path):
 
     return adata, n_hvg
 
+
 adata, n_hvg = load_and_validate_normalized(INPUT)
+
 
 # %% [markdown]
 # ## 3 · PCA from Pearson residuals
@@ -136,6 +136,7 @@ def use_pearson_pca(adata, figures, n_pcs=30):
     print("Corr(PC1, log depth):", round(float(np.corrcoef(adata.obsm['X_pca'][:, 0], log_depth)[0, 1]), 3))
 
     return N_PCS
+
 
 SEED = 42
 N_PCS = use_pearson_pca(adata, FIGURES, n_pcs=30)
@@ -270,6 +271,7 @@ print("\nPipeline domains:", adata.obs["leiden"].value_counts().to_dict())
 # %%
 from visium_methods import depth_r2, residualize, variance_explained_by_groups
 
+
 def depth_diagnostics(adata, smoothed, bone, n_pcs, resolution, seed=42):
 
     log_depth = np.log1p(adata.obs["total_counts"].to_numpy())
@@ -342,7 +344,9 @@ def plot_umap_and_spatial_clusters(adata, figures, seed=42):
     fig.savefig(figures / "04_umap_spatial_clusters.png", dpi=180, bbox_inches="tight")
     plt.show()
 
+
 plot_umap_and_spatial_clusters(adata, FIGURES)
+
 
 # %% [markdown]
 # ## 7 · Export domain sizes and processing metadata
@@ -369,10 +373,11 @@ def export_cluster_summary(adata, tables, n_hvg, n_pcs, leiden_resolution, seed)
         "qc_filters_applied": False,
     }
     print(summary.to_string(index=False))
-
     return summary
 
+
 summary = export_cluster_summary(adata, TABLES, n_hvg, N_PCS, LEIDEN_RESOLUTION, SEED)
+
 
 # %% [markdown]
 # ## 8 · Save and verify clustered AnnData
@@ -402,7 +407,7 @@ def save_and_verify_clusters(adata, output, root):
     print("HVGs:", int(check.var["highly_variable"].sum()))
     print("Leiden clusters:", check.obs["leiden"].nunique())
     print("Output:", output.relative_to(root))
-
+    
     return check
 
 check = save_and_verify_clusters(adata, OUTPUT, ROOT)

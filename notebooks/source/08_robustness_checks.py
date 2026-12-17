@@ -51,7 +51,6 @@ def setup_robustness_paths():
     rng = np.random.default_rng(SEED)
     print("Python:", sys.executable)
     print("Scanpy:", version("scanpy"), "Project:", ROOT)
-
     return ROOT, INPUT, OUTPUT, TAB, FIG, SEED, rng
 
 ROOT, INPUT, OUTPUT, TAB, FIG, SEED, rng = setup_robustness_paths()
@@ -77,7 +76,6 @@ def load_and_validate_annotations(input_path):
     original_leiden = adata.obs['leiden'].copy()
     clusters = list(adata.obs['leiden'].cat.categories)
     print('Data:', adata.shape, 'Clusters:', len(clusters), 'Spatial edges:', adata.obsp['spatial_connectivities'].nnz)
-
     return adata, original_leiden, clusters
 
 adata, original_leiden, clusters = load_and_validate_annotations(INPUT)
@@ -126,6 +124,7 @@ def summarize_cluster_qc(adata, tab_dir, fig_dir):
     return qc_cols, obs, cluster_qc
 
 qc_cols, obs, cluster_qc = summarize_cluster_qc(adata, TAB, FIG)
+
 
 # %% [markdown]
 # ## 4. QC association with cluster assignments
@@ -248,12 +247,12 @@ def analyze_clustering_sensitivity(adata, tab_dir, fig_dir, seed=42):
     fig.tight_layout()
     fig.savefig(fig_dir / "08_clustering_stability.png", dpi=170)
     plt.show()
-
     return list(table["variant"]), table
 
 RESOLUTIONS, stability = analyze_clustering_sensitivity(adata, TAB, FIG, SEED)
 print("\nPer-domain stability from Step 04:")
 print(pd.DataFrame(adata.uns["domain_stability"]).set_index("domain").round(2).to_string())
+
 
 # %% [markdown]
 # ## 5b · Count-splitting model, block size and two other domain methods
@@ -302,7 +301,6 @@ def supported(r):
 
 
 def nb_thinning_check():
-
     counts = adata.layers["counts"]
     size = estimate_nb_size(counts)
     expressed = np.asarray((counts > 0).sum(axis=0)).ravel() >= 50
@@ -419,6 +417,7 @@ fig.tight_layout()
 fig.savefig(FIG / "08_domain_method_comparison.png", dpi=150)
 plt.show()
 
+
 # %% [markdown]
 # ## 6 · Spatial continuity: within-domain edge fraction
 #
@@ -440,7 +439,6 @@ def analyze_spatial_continuity(adata, original_leiden, tab_dir, fig_dir, rng):
     for i in range(N_PERMS):
         shuffled = rng.permutation(code)
         null[i] = np.mean(shuffled[r] == shuffled[col])
-
     spatial_summary = pd.DataFrame([{'n_undirected_edges': len(r), 'within_cluster_fraction': observed, 'shuffled_mean': float(null.mean()), 'shuffled_sd': float(null.std(ddof=1)), 'n_shuffles': N_PERMS, 'interpretation': 'descriptive; shuffled labels ignore spatial dependence'}])
     spatial_summary.to_csv(tab_dir / '08_spatial_continuity.csv', index=False)
     print(spatial_summary.to_string(index=False))
@@ -452,10 +450,10 @@ def analyze_spatial_continuity(adata, original_leiden, tab_dir, fig_dir, rng):
     fig.tight_layout()
     fig.savefig(fig_dir / '08_spatial_continuity.png', dpi=170)
     plt.show()
-
     return N_PERMS, spatial_summary
 
 N_PERMS, spatial_summary = analyze_spatial_continuity(adata, original_leiden, TAB, FIG, rng)
+
 
 # %% [markdown]
 # ## 7. Exploratory QC threshold sensitivity (without filtering)
@@ -497,6 +495,7 @@ def evaluate_hypothetical_qc_retention(obs, qc_cols, clusters, tab_dir, fig_dir)
 
 retention_df = evaluate_hypothetical_qc_retention(obs, qc_cols, clusters, TAB, FIG)
 
+
 # %% [markdown]
 # ## 8. Save and reload validation
 #
@@ -527,7 +526,6 @@ def save_and_verify_robustness(adata, original_leiden, resolutions, seed, n_perm
     print('Original Leiden clusters:', check.obs['leiden'].nunique())
     print('Stability settings:', len(resolutions))
     print('Output:', output_path.relative_to(root))
-
     return check
 
 check = save_and_verify_robustness(adata, original_leiden, RESOLUTIONS, SEED, N_PERMS, OUTPUT, TAB, FIG, ROOT)

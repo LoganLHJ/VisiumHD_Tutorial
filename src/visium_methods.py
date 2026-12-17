@@ -1,4 +1,4 @@
-"""Shared methods for the Visium HD tutorial.
+"""Shared methods for the Visium tutorial.
 
 Every notebook that defines groups, checks their stability or tests markers imports
 from here, so the reported result and its checks always run the same code.

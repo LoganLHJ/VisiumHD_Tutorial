@@ -49,16 +49,13 @@ import matplotlib.pyplot as plt
 
 
 def setup_replication_paths():
-
     root = next((p for p in [Path.cwd(), *Path.cwd().parents]
                  if (p / "results/adata/07_annotated.h5ad").exists()), None)
     if root is None:
         raise FileNotFoundError("Run Steps 01-08 first: results/adata/07_annotated.h5ad not found")
     fig_dir, table_dir = root / "results/figures", root / "results/tables"
-
     for p in (fig_dir, table_dir):
         p.mkdir(parents=True, exist_ok=True)
-
     return root, root / "results/adata/07_annotated.h5ad", fig_dir, table_dir
 
 
@@ -101,6 +98,7 @@ print("Interpreted HD-02 domains:", interpreted)
 print("Label programs:", label_programs)
 print("Matching gene set:", len(gene_set), "genes")
 print("Resolution / PCs:", settings["leiden_resolution"], settings["n_pcs"])
+
 
 # %% [markdown]
 # ## 3 · Process each available section with the HD-02 pipeline

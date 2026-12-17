@@ -39,6 +39,7 @@ from scipy import sparse
 from importlib.metadata import version
 from PIL import Image
 
+
 def setup_qc_paths():
     
     here = Path.cwd().resolve()
@@ -46,18 +47,16 @@ def setup_qc_paths():
                  if (p / "data").is_dir() and (p / "results").is_dir()), None)
     if root is None:
         raise FileNotFoundError("Run from the project root or notebooks/ directory")
-    
     input_path = root / "results/adata/01_raw.h5ad"
     output_path = root / "results/adata/02_qc.h5ad"
     figure_dir = root / "results/figures"
     table_dir = root / "results/tables"
     for folder in (output_path.parent, figure_dir, table_dir):
         folder.mkdir(parents=True, exist_ok=True)
-
     if not input_path.is_file():
         raise FileNotFoundError(f"Missing input: {input_path}. Run 01_data_loading first.")
-    
     return root, input_path, output_path, figure_dir, table_dir
+
 
 ROOT, INPUT, OUT, FIG, TAB = setup_qc_paths()
 print("Python:", sys.executable)
@@ -65,6 +64,7 @@ print("Scanpy:", version("scanpy"))
 print("Project:", ROOT)
 sys.path.insert(0, str(ROOT / "src"))
 from visium_methods import fit_grid_basis, segment_bone_matrix, bin_area_fraction, label_compartments, failed_capture_blocks
+
 
 # %% [markdown]
 # ## 2 · Load and validate raw counts
@@ -82,12 +82,13 @@ def load_and_validate_raw(input_path):
     assert np.isfinite(adata.obsm["spatial"]).all()
     assert adata.X.data.size == 0 or np.isfinite(adata.X.data).all()
     assert adata.X.data.size == 0 or (adata.X.data >= 0).all()
-
     return adata
+
 
 adata = load_and_validate_raw(INPUT)
 print(adata)
 print("Tissue flags:", adata.obs["in_tissue"].value_counts(dropna=False).to_dict())
+
 
 # %% [markdown]
 # ## 3 · Calculate per-bin QC metrics
@@ -103,13 +104,11 @@ def calculate_bin_qc(adata):
         adata, qc_vars=["mt"] if n_mt else [],
         percent_top=None, inplace=True, log1p=False,
     )
-
     if not n_mt:
         adata.obs["pct_counts_mt"] = np.nan
-
     cols = ["total_counts", "n_genes_by_counts", "pct_counts_mt"]
-
     return n_mt, cols
+
 
 n_mt, cols = calculate_bin_qc(adata)
 print("Mitochondrial genes detected:", n_mt)
@@ -130,8 +129,8 @@ print(adata.obs[cols].describe(percentiles=[.01, .05, .25, .5, .75, .95, .99]).r
 BONE_FRACTION_THRESHOLD = 0.5   # bin is "bone" when >= half of its footprint is matrix
 BIN_SIZE_UM = 56
 
-def label_compartments_from_histology(adata, root, threshold=BONE_FRACTION_THRESHOLD):
 
+def label_compartments_from_histology(adata, root, threshold=BONE_FRACTION_THRESHOLD):
     rgb = np.asarray(Image.open(root / adata.uns["hires_image_relative_path"]).convert("RGB"))
     rows = adata.obs["array_row"].to_numpy()
     cols = adata.obs["array_col"].to_numpy()
@@ -157,8 +156,8 @@ def label_compartments_from_histology(adata, root, threshold=BONE_FRACTION_THRES
         "um_per_px": BIN_SIZE_UM / step_px,
         "matrix_pixel_fraction": float(mask.mean()),
     }
-
     return rgb, mask
+
 
 rgb, bone_mask = label_compartments_from_histology(adata, ROOT)
 adata.obs["capture_failed"] = failed_capture_blocks(adata.obs["total_counts"].to_numpy(),
@@ -180,8 +179,8 @@ print("Bins in failed-capture blocks (removed in Section 7):", int(adata.obs["ca
 from scipy.stats import spearmanr
 from sklearn.metrics import cohen_kappa_score
 
-def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
 
+def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
     ok = ~adata.obs["capture_failed"].to_numpy()   # failed-capture blocks are not evidence about the label
     depth_bone_all = label_compartments(adata.obs["total_counts"].to_numpy())
     adata.obs["compartment_depth"] = pd.Categorical(np.where(depth_bone_all, "bone", "marrow"),
@@ -202,7 +201,6 @@ def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
         "median_umi_bone": float(np.median(total[hist_bone])),
         "median_umi_marrow": float(np.median(total[~hist_bone])),
     }])
-
     summary.to_csv(table_dir / "02_compartment_vs_depth.csv", index=False)
 
     xy = adata.obsm["spatial"]
@@ -217,7 +215,6 @@ def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
     axes[1].set_title("Per-bin bone fraction")
     for ax in axes[:2]:
         ax.axis("off")
-
     axes[2].scatter(adata.obs["bone_fraction"], log_depth, s=2, alpha=0.3, linewidths=0)
     axes[2].axvline(BONE_FRACTION_THRESHOLD, color="crimson", lw=1, label="bone threshold")
     axes[2].set(xlabel="Bone fraction (image only)", ylabel="log10(total UMI + 1)",
@@ -226,13 +223,14 @@ def cross_check_with_depth(adata, rgb, mask, figure_dir, table_dir):
     fig.tight_layout()
     fig.savefig(figure_dir / "02_compartment_vs_histology.png", dpi=130)
     plt.show()
-
     return summary
+
 
 depth_check = cross_check_with_depth(adata, rgb, bone_mask, FIG, TAB)
 print(depth_check.round(3).T.to_string(header=False))
 assert depth_check["spearman_bone_fraction_vs_log_depth"].iloc[0] < -0.3, "Bone fraction does not track low depth; check the segmentation"
 assert depth_check["cohen_kappa"].iloc[0] > 0.4, "Histology and depth labels disagree; check the segmentation"
+
 
 # %% [markdown]
 # ## 5b · Validate the segmentation and the registration (when the files are present)
@@ -248,6 +246,7 @@ import gzip
 import json
 from sklearn.metrics import confusion_matrix
 
+
 def section_prefix(adata):
     return Path(adata.uns["hires_image_relative_path"]).name.replace("_tissue_hires_image.png", "")
 
@@ -258,12 +257,10 @@ def wilson(k, n, z=1.96):
     p = k / n
     centre = (p + z * z / (2 * n)) / (1 + z * z / n)
     half = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
-
     return (centre - half, centre + half)
 
 
 def segmentation_accuracy(adata, root, table_dir):
-
     section = section_prefix(adata).split("_", 1)[1]
     ann_path = root / "data/annotations" / f"{section}_bone_annotation.csv"
     sample_path = root / "data/annotations" / f"{section}_annotation_sample.csv"
@@ -272,7 +269,6 @@ def segmentation_accuracy(adata, root, table_dir):
         pd.DataFrame([{"stratum": "none", "status": msg}]).to_csv(table_dir / "02_segmentation_accuracy.csv", index=False)
         print("Segmentation accuracy", msg)
         return None
-    
     ann = pd.read_csv(ann_path).merge(pd.read_csv(sample_path), on="barcode", how="inner")
     ann = ann[ann["barcode"].isin(adata.obs_names)]
     ann["bone_fraction"] = adata.obs.loc[ann["barcode"], "bone_fraction"].to_numpy()
@@ -295,12 +291,10 @@ def segmentation_accuracy(adata, root, table_dir):
     table = pd.DataFrame(rows)
     table.to_csv(table_dir / "02_segmentation_accuracy.csv", index=False)
     print(table.round(3).to_string(index=False))
-
     return table
 
 
 def registration_check(adata, root, table_dir, bin_um=BIN_SIZE_UM):
-
     prefix = section_prefix(adata)
     candidates = [root / "data" / f"{prefix}_scalefactors_json.json", root / "data" / f"{prefix}_scalefactors_json.json.gz"]
     path = next((p for p in candidates if p.exists()), None)
@@ -310,11 +304,9 @@ def registration_check(adata, root, table_dir, bin_um=BIN_SIZE_UM):
         pd.DataFrame([{"status": msg}]).to_csv(table_dir / "02_registration_check.csv", index=False)
         print("Registration check", msg)
         return None
-    
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt") as fh:
         sf = json.load(fh)
-
     mpp = float(sf.get("microns_per_pixel", np.nan))
     hires = float(sf.get("tissue_hires_scalef", np.nan))
     fitted = float(seg["bin_step_px"])
@@ -331,14 +323,14 @@ def registration_check(adata, root, table_dir, bin_um=BIN_SIZE_UM):
     }])
     table.to_csv(table_dir / "02_registration_check.csv", index=False)
     print(table.round(4).T.to_string(header=False))
-
     if space != "hires image pixels":
         print("WARNING: positions are not in hires-image pixel space; the image overlay and bone fractions need rescaling.")
-
     return table
+
 
 accuracy = segmentation_accuracy(adata, ROOT, TAB)
 registration = registration_check(adata, ROOT, TAB)
+
 
 # %% [markdown]
 # ## 6 · QC visualizations
@@ -347,21 +339,17 @@ registration = registration_check(adata, ROOT, TAB)
 
 # %%
 def plot_qc_distributions(adata, columns, figure_dir):
-
-    # Plot per-bin QC distributions and counts-vs-genes relationship
+    """Plot per-bin QC distributions and counts-vs-genes relationship."""
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     labels = ["Total UMI counts / bin", "Detected genes / bin", "Mitochondrial counts (%)"]
     for ax, col, label in zip(axes, columns, labels):
         vals = adata.obs[col].dropna().to_numpy()
         if len(vals):
             ax.hist(vals, bins=60)
-
         else:
             ax.text(.5, .5, "Not available", ha="center", va="center", transform=ax.transAxes)
-
         ax.set_xlabel(label)
         ax.set_ylabel("Bins")
-
     fig.tight_layout()
     fig.savefig(figure_dir / "02_qc_distributions.png", dpi=180, bbox_inches="tight")
     plt.show()
@@ -373,12 +361,13 @@ def plot_qc_distributions(adata, columns, figure_dir):
     fig.savefig(figure_dir / "02_qc_counts_vs_genes.png", dpi=180, bbox_inches="tight")
     plt.show()
 
+
 plot_qc_distributions(adata, cols, FIG)
+
 
 # %%
 def plot_spatial_qc(adata, figure_dir):
-
-    # Show QC values at full-resolution coordinates, without image overlay
+    """Show QC values at full-resolution coordinates, without image overlay."""
     xy = adata.obsm["spatial"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, col in zip(axes, ["total_counts", "n_genes_by_counts"]):
@@ -390,10 +379,10 @@ def plot_spatial_qc(adata, figure_dir):
         ax.set_aspect("equal", adjustable="box")
         ax.set(xlabel="Fullres pixel X", ylabel="Fullres pixel Y", title=f"log1p({col})")
         fig.colorbar(dots, ax=ax, shrink=.8)
-
     fig.tight_layout()
     fig.savefig(figure_dir / "02_qc_spatial_coordinates_only.png", dpi=180, bbox_inches="tight")
     plt.show()
+
 
 plot_spatial_qc(adata, FIG)
 
@@ -410,18 +399,17 @@ MIN_GENES = 50
 MAX_PCT_MT = 25.0
 REQUIRE_IN_TISSUE = False
 
+
 def apply_optional_qc_filters(adata, n_mt, apply_filters=False,
                               min_counts=100, min_genes=50,
                               max_pct_mt=25.0, require_in_tissue=False):
-    # Return filtered data and a report; by default retain every bin
+    """Return filtered data and a report; by default retain every bin."""
     keep = ~adata.obs["capture_failed"].to_numpy()   # always removed: no usable RNA (Section 4)
     if apply_filters:
-
         keep &= adata.obs["total_counts"].to_numpy() >= min_counts
         keep &= adata.obs["n_genes_by_counts"].to_numpy() >= min_genes
         if n_mt:
             keep &= adata.obs["pct_counts_mt"].to_numpy() <= max_pct_mt
-
         if require_in_tissue:
             keep &= adata.obs["in_tissue"].to_numpy() == 1
 
@@ -437,7 +425,6 @@ def apply_optional_qc_filters(adata, n_mt, apply_filters=False,
         "require_in_tissue": require_in_tissue if apply_filters else "not_applied",
         "mitochondrial_genes_found": n_mt,
     }])
-
     assert keep.any(), "No bins remain; review thresholds"
     filtered = adata[keep].copy()
     filtered.uns["qc_filter_policy"] = {
@@ -448,16 +435,16 @@ def apply_optional_qc_filters(adata, n_mt, apply_filters=False,
         "require_in_tissue": bool(require_in_tissue),
         "mitochondrial_genes_found": int(n_mt),
     }
-
     return filtered, report
+
 
 adata_qc, report = apply_optional_qc_filters(
     adata, n_mt, apply_filters=APPLY_FILTERS,
     min_counts=MIN_COUNTS, min_genes=MIN_GENES,
     max_pct_mt=MAX_PCT_MT, require_in_tissue=REQUIRE_IN_TISSUE,
 )
-
 print(report.to_string(index=False))
+
 
 # %% [markdown]
 # ## 8 · Save outputs and verify reload
@@ -466,8 +453,7 @@ print(report.to_string(index=False))
 
 # %%
 def save_and_verify_qc(adata, adata_qc, report, columns, table_dir, output_path):
-
-    # Save the QC reports and raw-count AnnData, then verify reload
+    """Save the QC reports and raw-count AnnData, then verify reload."""
     adata.obs[columns + ["in_tissue", "compartment", "bone_fraction", "boundary_bin", "capture_failed", "compartment_depth"]].to_csv(
         table_dir / "02_qc_metrics_all_bins.csv", index_label="barcode"
     )
@@ -480,8 +466,8 @@ def save_and_verify_qc(adata, adata_qc, report, columns, table_dir, output_path)
     assert sparse.issparse(check.X)
     assert "total_counts" in check.obs and "n_genes_by_counts" in check.obs
     assert "compartment" in check.obs and "bone_fraction" in check.obs
-
     return check
+
 
 check = save_and_verify_qc(adata, adata_qc, report, cols, TAB, OUT)
 print("PASS — 02_quality_control completed")
