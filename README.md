@@ -1,6 +1,6 @@
 # Visium Tutorial: A Case Study of Subchondral Bone at 56 µm
 
-*A reproducible, statistically careful workflow for shallow, depth-structured spatial bins*
+*A case study in statistically careful analysis of Visium-level (spot-scale) data*
 
 A reproducible Scanpy/Squidpy workflow for human subchondral bone, using 56-µm square bins from GEO series [GSE342703](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE342703). The main analysis uses section HD-02 ([GSM9936742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9936742)); HD-01, HD-03 and HD-04 are used to test replication.
 
@@ -22,7 +22,7 @@ What you will learn, step by step:
 - how to deconvolve mixed bins with a topic model whose size is chosen on held-out data;
 - how to check whether a result replicates in other sections.
 
-**Not covered.** This is not a general Visium or Visium HD walkthrough. Only the submitters' 56-µm bins are public for this dataset, so the repository does not show the standard Space Ranger `binned_outputs` (2/8/16 µm), choosing a bin size, nucleus or cell segmentation, or SpatialData. For those, start from the [Space Ranger documentation](https://www.10xgenomics.com/support/software/space-ranger), the [scverse SpatialData](https://spatialdata.scverse.org) and [Squidpy](https://squidpy.readthedocs.io) tutorials, and [bin2cell](https://github.com/Teichlab/bin2cell) for cell-level Visium HD. Several steps are specific to bone (H&E bone segmentation, bone/marrow contrasts); the reasoning transfers, the code needs adapting.
+**Not covered.** This is not a general Visium or Visium HD walkthrough. Only the submitters' 56-µm bins are public for this dataset, so the repository does not show the standard Space Ranger `binned_outputs` (2/8/16 µm), choosing a bin size, nucleus or cell segmentation, or SpatialData. For those, start from the [Space Ranger documentation](https://www.10xgenomics.com/support/software/space-ranger), the [scverse SpatialData](https://spatialdata.scverse.org) and [Squidpy](https://squidpy.readthedocs.io) tutorials, and [bin2cell](https://github.com/Teichlab/bin2cell) for cell-level Visium HD. Several steps are specific to bone (H&E bone segmentation, bone/marrow contrasts); the reasoning transfers, the code needs adapting (see *Limitations → Applying this to standard Visium data*).
 
 **Tested on** macOS (Apple Silicon) and Linux, Python 3.11.
 
@@ -154,6 +154,12 @@ What could not be fixed, and what a reader should keep in mind:
 
 **Deconvolution**
 - Held-out likelihood is nearly flat for K = 4–8, so the number of topics is only weakly determined, and the osteocyte topic is the least reproducible between seeds (r = 0.69). No single-cell reference is bundled, so the reference-based route has not been run.
+
+**Applying this to standard Visium data**
+This is a case study, not a drop-in pipeline for standard Visium. The statistical reasoning transfers; three parts of the code do not, and have not been tested on standard Visium data:
+- *Input.* Standard Visium comes as Space Ranger output (`spatial/tissue_positions.csv`, `scalefactors_json.json`), usually read with `sc.read_visium` or `squidpy.read.visium`. Step 01 reads `.h5`, `.parquet` and `.png` directly.
+- *Geometry.* Standard Visium spots are 55-µm circles on a hexagonal lattice, 100 µm apart, with gaps between them. Here the bins are contiguous 56-µm squares, so the neighbour graph (`coord_type="grid"`, square neighbours), smoothing rings and 448-µm blocks (8 × 8 bins) would need to be redefined (e.g. 6 hexagonal neighbours and blocks set in µm).
+- *Image overlap.* The bone fraction per bin uses a square footprint fitted to the grid; for Visium spots it should use a circle of `spot_diameter_fullres` from the scalefactors.
 
 **Engineering**
 - There is no continuous integration: run `python scripts/check_notebook_sync.py` and `pytest -q tests` before pushing.
